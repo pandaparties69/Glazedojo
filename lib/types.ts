@@ -1,0 +1,46 @@
+export const CONES = ["06", "04", "5", "6", "10"] as const;
+export type Cone = (typeof CONES)[number];
+
+export const ATMOSPHERES = ["Oxidation", "Reduction"] as const;
+export type Atmosphere = (typeof ATMOSPHERES)[number];
+
+/** "PC" is AMACO's Potter's Choice line, kept as a modifier because that is how potters filter for it. */
+export const MODIFIERS = ["PC", "flux", "float", "rutile", "crackle", "speckle", "crawl", "crystals", "runny", "gloss", "satin", "matte"] as const;
+export type Modifier = (typeof MODIFIERS)[number];
+export const MODIFIER_LABELS: Partial<Record<Modifier, string>> = { PC: "PC (AMACO Potter's Choice)" };
+
+export const COLORS = {
+  blue: "#2a5fa8", teal: "#2a9d9a", green: "#4f7f3a", brown: "#7a4a2a", black: "#1c1c1c", white: "#f4f2ec",
+  red: "#b3262e", purple: "#6b3f86", yellow: "#d8b13a", gray: "#8d9396", tan: "#cdb08a", pink: "#e6a6a0",
+} as const;
+export type ColorName = keyof typeof COLORS;
+export const COLOR_NAMES = Object.keys(COLORS) as ColorName[];
+
+export type Layer = { brand: string; name: string; coats: number };
+
+/** Colours used to draw the illustrated test pot when there is no photo. */
+export type Palette = { base: string; top: string; clay: string; speckle: boolean; crackle: boolean; drip: number };
+
+/** A post is either a finished piece or a test-tile combo; both use the same shape. */
+export type Glaze = {
+  id: string;
+  title: string;
+  author: string;
+  kind: "piece" | "test tile";
+  layers: Layer[];
+  clayBody: string;
+  cone: Cone;
+  atmosphere: Atmosphere;
+  modifiers: Modifier[];
+  colors: ColorName[];
+  notes: string;
+  photoUrl: string | null;
+  palette: Palette;
+  votes: number;
+  createdAt: string; // ISO timestamp
+};
+
+export type SortMode = "popular" | "rising" | "new";
+
+export type FacetKey = "clay" | "brand" | "glaze" | "color" | "cone" | "modifier" | "atmosphere";
+export type Filters = Partial<Record<FacetKey, string[]>>;
