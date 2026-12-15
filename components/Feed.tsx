@@ -2,6 +2,8 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FACETS, facetCounts, filterGlazes, sortGlazes } from "../lib/ranking";
+import type { User } from "../lib/auth";
+import { REPORT_REASONS } from "../lib/validate";
 import { COLORS, MODIFIER_LABELS, type FacetKey, type Filters, type Glaze, type Modifier, type SortMode } from "../lib/types";
 import { timeAgo } from "../lib/format";
 import { feedStateToSearch, type FeedState } from "../lib/urlState";
@@ -23,7 +25,37 @@ function Modal({ open, onClose, children }: { open: boolean; onClose: () => void
   );
 }
 
-export function Feed({ initialGlazes, initialVoted, initialState, sampleData }: { initialGlazes: Glaze[]; initialVoted: string[]; initialState: FeedState; sampleData: boolean }) {
+function ReportButton({ glaze, user, reported, onReported }: { glaze: Glaze; user: User | null; reported: boolean; onReported: (hidden: boolean) => void }) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState<string>(REPORT_REASONS[0]);
+  const [msg, setMsg] = useState("");
+  if (!user) return <Link className="link" href="/login">Sign in to report</Link>;
+  if (user.id === glaze.authorId) return null;
+  if (reported) return <span className="layers">You reported this post. Thanks.</span>;
+  if (!open) return <button className="link" type="button" onClick={() => setOpen(true)}>Report</button>;
+  return (
+    <form className="report" onSubmit={async (e) => {
+      e.preventDefault();
+      const res = await fetch(`/api/glazes/${encodeURIComponent(glaze.id)}/report`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ reason }) });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) return setMsg(json.error ?? "Couldn't send the report.");
+      onReported(!!json.hidden);
+    }}>
+      <select aria-label="Why are you reporting this?" value={reason} onChange={(e) => setReason(e.target.value)}>{REPORT_REASONS.map((r) => <option key={r}>{r}</option>)}</select>
+      <button className="btn" type="submit">Send report</button>
+      <button className="link" type="button" onClick={() => setOpen(false)}>Cancel</button>
+      {msg && <span className="err" role="alert">{msg}</span>}
+    </form>
+  );
+}
+
+export function Feed({ initialGlazes, initialVoted, initialReported, initialState, sampleData, user, demoAuth, pendingMine, queueCount }: {
+  initialGlazes: Glaze[]; initialVoted: string[]; initialReported: string[]; initialState: FeedState; sampleData: boolean;
+  user: User | null; demoAuth: boolean; pendingMine: number; queueCount: number;
+}) {
+  const [reported, setReported] = useState(() => new Set(initialReported));
+  const [pending, setPending] = useState(pendingMine);
+  const [notice, setNotice] = useState("");
   const [glazes, setGlazes] = useState(initialGlazes);
   const [voted, setVoted] = useState(() => new Set(initialVoted));
   const [sort, setSort] = useState<SortMode>(initialState.sort);
@@ -52,6 +84,7 @@ export function Feed({ initialGlazes, initialVoted, initialState, sampleData }: 
   const clearAll = () => { setFilters({}); setQuery(""); setGlazeFind(""); };
 
   async function vote(id: string) {
+    if (!user) { location.href = "/login"; return; }
     const res = await fetch(`/api/glazes/${encodeURIComponent(id)}/vote`, { method: "POST" });
     if (!res.ok) return;
     const { votes, voted: on } = await res.json();
@@ -75,8 +108,15 @@ export function Feed({ initialGlazes, initialVoted, initialState, sampleData }: 
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5b6770" strokeWidth="2.4" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></svg>
               <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search glazes, brands, clay, notes…" aria-label="Search glazes" />
             </label>
-            <button className="hb" type="button" aria-label="Share a glaze" onClick={() => setSharing(true)}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg><span className="lbl">Share a glaze</span></button>
+            <button className="hb" type="button" aria-label="Share a glaze" onClick={() => (user ? setSharing(true) : (location.href = "/login"))}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg><span className="lbl">Share a glaze</span></button>
             <button className="hb pri" type="button" aria-label="Ask Claude" onClick={() => setChatOpen((o) => !o)}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" /></svg><span className="lbl">Ask Claude</span></button>
+            <div className="who">
+              {user ? <>
+                <span>{user.name}</span>
+                {user.isAdmin && <Link href="/admin">Review queue{queueCount ? ` (${queueCount})` : ""}</Link>}
+                <form action="/api/auth/signout" method="post"><button type="submit">Sign out</button></form>
+              </> : <Link href="/login">Sign in</Link>}
+            </div>
           </div>
         </header>
         <section className="hero">
@@ -118,6 +158,7 @@ export function Feed({ initialGlazes, initialVoted, initialState, sampleData }: 
             })}
           </aside>
           <section>
+            {(notice || pending > 0) && <p className="banner" role="status">{notice || `You have ${pending} post${pending === 1 ? "" : "s"} waiting for review. New members' first posts are checked before they appear.`}</p>}
             <div className="bar">
               <span className="count">{list.length} glaze{list.length === 1 ? "" : "s"}</span>
               <button className="btn fbtn" type="button" onClick={() => setFacetsOpen(true)}>Filters</button>
@@ -143,7 +184,7 @@ export function Feed({ initialGlazes, initialVoted, initialState, sampleData }: 
                 </article>
               ))}
             </div>
-            {sampleData && <p className="note">Running on sample glazes kept in memory. Potters, notes and vote counts are made up. Connect Supabase to keep real posts.</p>}
+            {sampleData && <p className="note">Running on sample glazes kept in memory. Potters, notes and vote counts are made up. Connect Supabase to keep real posts{demoAuth ? " and turn on real sign-in" : ""}.</p>}
           </section>
         </main>
       </div>
@@ -154,11 +195,19 @@ export function Feed({ initialGlazes, initialVoted, initialState, sampleData }: 
             <button className="btn pri" type="button" onClick={() => { setOpenId(null); setChatOpen(true); setChatSeed({ text: `I like "${open.title}" [[${open.id}]]. What else could I try that's similar, or how could I vary it?`, n: Date.now() }); }}>Ask Claude about this</button>
             <button className="btn" type="button" onClick={() => { setOpenId(null); setQuery(""); setFilters({ cone: [open.cone], color: open.colors.slice(0, 2) }); }}>Show similar</button>
             <Link className="btn" href={`/glaze/${encodeURIComponent(open.id)}`}>Open page</Link>
+            <ReportButton glaze={open} user={user} reported={reported.has(open.id)} onReported={(hidden) => {
+              setReported((s) => new Set(s).add(open.id));
+              if (hidden) { setGlazes((gs) => gs.filter((g) => g.id !== open.id)); setOpenId(null); setNotice("Thanks. That post has been hidden until an admin checks it."); }
+            }} />
           </div>
         } />}
       </Modal>
       <Modal open={sharing} onClose={() => setSharing(false)}>
-        <ShareForm glazes={glazes} onDone={(g) => { setGlazes((gs) => [g, ...gs]); setSharing(false); clearAll(); setSort("new"); }} />
+        <ShareForm onDone={(g) => {
+          setSharing(false);
+          if (g.status === "published") { setGlazes((gs) => [g, ...gs]); clearAll(); setSort("new"); setNotice(""); }
+          else { setPending((n) => n + 1); setNotice("Thanks! Your post is waiting for a quick review and will show in the feed once it's approved."); }
+        }} />
       </Modal>
       <Chat open={chatOpen} onClose={() => setChatOpen(false)} glazes={glazes} onOpenGlaze={setOpenId} onFeed={applyFeed} seed={chatSeed} />
     </>

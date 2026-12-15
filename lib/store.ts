@@ -1,118 +1,179 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { statusAfterReport } from "./moderation";
 import { seedGlazes } from "./seed";
-import type { ColorName, Glaze, Modifier } from "./types";
+import { supabaseReady, supabaseServiceKey, supabaseUrl } from "./supabaseConfig";
+import type { ColorName, Glaze, GlazeStatus, Modifier } from "./types";
 import type { NewGlaze } from "./validate";
 
+export type Author = { id: string; name: string };
+export type ReportResult = { reports: number; status: GlazeStatus; alreadyReported: boolean };
+
 export interface GlazeStore {
-  list(): Promise<Glaze[]>;
+  /** Glazes in the public feed. */
+  listPublished(): Promise<Glaze[]>;
+  /** Posts waiting for an admin: new-member posts, off-list glazes and reported posts. */
+  listForReview(): Promise<Glaze[]>;
+  listByAuthor(authorId: string): Promise<Glaze[]>;
   get(id: string): Promise<Glaze | null>;
-  create(input: NewGlaze, photo: File | null): Promise<Glaze>;
-  /** Toggles one voter's upvote and returns the new total and whether it is now on. */
-  toggleVote(glazeId: string, voterId: string): Promise<{ votes: number; voted: boolean }>;
-  votedBy(voterId: string): Promise<string[]>;
+  create(input: NewGlaze, photo: File, author: Author, status: GlazeStatus, reviewReason: string | null): Promise<Glaze>;
+  setStatus(id: string, status: GlazeStatus): Promise<void>;
+  /** How many of this member's posts are published, which decides whether new posts need review. */
+  approvedCount(authorId: string): Promise<number>;
+  toggleVote(glazeId: string, userId: string): Promise<{ votes: number; voted: boolean }>;
+  votedBy(userId: string): Promise<string[]>;
+  report(glazeId: string, userId: string, reason: string): Promise<ReportResult>;
+  reportedBy(userId: string): Promise<string[]>;
 }
 
-const fromInput = (id: string, input: NewGlaze, photoUrl: string | null): Glaze => ({
-  id,
-  title: input.title,
-  author: input.author,
-  kind: input.kind,
-  layers: input.layers,
-  clayBody: input.clayBody,
-  cone: input.cone,
-  atmosphere: input.atmosphere,
-  modifiers: input.modifiers as Modifier[],
-  colors: input.colors as ColorName[],
-  notes: input.notes,
-  photoUrl,
+const fromInput = (id: string, input: NewGlaze, author: Author, photoUrl: string, status: GlazeStatus, reviewReason: string | null): Glaze => ({
+  id, title: input.title, author: author.name, authorId: author.id, status, reviewReason, reports: 0, kind: input.kind,
+  layers: input.layers, clayBody: input.clayBody, cone: input.cone, atmosphere: input.atmosphere,
+  modifiers: input.modifiers as Modifier[], colors: input.colors as ColorName[], notes: input.notes, photoUrl,
   palette: { base: input.baseColor, top: input.topColor, clay: "#e7dccb", speckle: input.modifiers.includes("speckle"), crackle: input.modifiers.includes("crackle"), drip: input.modifiers.includes("runny") ? 50 : 30 },
-  votes: 0,
-  createdAt: new Date().toISOString(),
+  votes: 0, createdAt: new Date().toISOString(),
 });
 
-/** In-memory store with the sample glazes. Used when Supabase is not configured; resets on restart. */
+/** In-memory store with the sample glazes, for trying the app without Supabase. Resets on restart. */
 class MemoryStore implements GlazeStore {
   private glazes = seedGlazes();
-  private votes = new Map<string, Set<string>>(); // glazeId -> voterIds
+  private votes = new Map<string, Set<string>>();
+  private reports = new Map<string, Map<string, string>>(); // glazeId -> userId -> reason
 
-  async list() { return this.glazes.map((g) => ({ ...g, votes: g.votes + (this.votes.get(g.id)?.size ?? 0) })); }
-  async get(id: string) { return (await this.list()).find((g) => g.id === id) ?? null; }
-  async create(input: NewGlaze, photo: File | null) {
-    let photoUrl: string | null = null;
-    if (photo) photoUrl = `data:${photo.type};base64,${Buffer.from(await photo.arrayBuffer()).toString("base64")}`;
-    const g = fromInput(crypto.randomUUID(), input, photoUrl);
+  private withCounts = (g: Glaze): Glaze => ({ ...g, votes: g.votes + (this.votes.get(g.id)?.size ?? 0), reports: this.reports.get(g.id)?.size ?? 0 });
+  async listPublished() { return this.glazes.filter((g) => g.status === "published").map(this.withCounts); }
+  async listForReview() { return this.glazes.filter((g) => g.status === "pending" || g.status === "hidden").map(this.withCounts); }
+  async listByAuthor(authorId: string) { return this.glazes.filter((g) => g.authorId === authorId).map(this.withCounts); }
+  async get(id: string) { const g = this.glazes.find((x) => x.id === id); return g ? this.withCounts(g) : null; }
+  async create(input: NewGlaze, photo: File, author: Author, status: GlazeStatus, reviewReason: string | null) {
+    const photoUrl = `data:${photo.type};base64,${Buffer.from(await photo.arrayBuffer()).toString("base64")}`;
+    const g = fromInput(crypto.randomUUID(), input, author, photoUrl, status, reviewReason);
     this.glazes.unshift(g);
     return g;
   }
-  async toggleVote(glazeId: string, voterId: string) {
+  async setStatus(id: string, status: GlazeStatus) {
+    const g = this.glazes.find((x) => x.id === id);
+    if (!g) return;
+    g.status = status;
+    if (status === "published") { g.reviewReason = null; this.reports.delete(id); }
+  }
+  async approvedCount(authorId: string) { return this.glazes.filter((g) => g.authorId === authorId && g.status === "published").length; }
+  async toggleVote(glazeId: string, userId: string) {
     const set = this.votes.get(glazeId) ?? new Set<string>();
     this.votes.set(glazeId, set);
-    const voted = !set.has(voterId);
-    voted ? set.add(voterId) : set.delete(voterId);
-    const g = await this.get(glazeId);
-    return { votes: g?.votes ?? 0, voted };
+    const voted = !set.has(userId);
+    voted ? set.add(userId) : set.delete(userId);
+    return { votes: (await this.get(glazeId))?.votes ?? 0, voted };
   }
-  async votedBy(voterId: string) { return [...this.votes].filter(([, s]) => s.has(voterId)).map(([id]) => id); }
+  async votedBy(userId: string) { return [...this.votes].filter(([, s]) => s.has(userId)).map(([id]) => id); }
+  async report(glazeId: string, userId: string, reason: string) {
+    const g = this.glazes.find((x) => x.id === glazeId)!;
+    const m = this.reports.get(glazeId) ?? new Map<string, string>();
+    this.reports.set(glazeId, m);
+    const alreadyReported = m.has(userId);
+    m.set(userId, reason);
+    g.status = statusAfterReport(g.status, m.size);
+    if (g.status === "hidden") g.reviewReason = `Reported by ${m.size} members: ${[...new Set(m.values())].join(", ")}`;
+    return { reports: m.size, status: g.status, alreadyReported };
+  }
+  async reportedBy(userId: string) { return [...this.reports].filter(([, m]) => m.has(userId)).map(([id]) => id); }
 }
 
 type Row = {
-  id: string; title: string; author: string; kind: Glaze["kind"]; layers: Glaze["layers"]; clay_body: string; cone: Glaze["cone"];
-  atmosphere: Glaze["atmosphere"]; modifiers: Modifier[]; colors: ColorName[]; notes: string; photo_url: string | null;
-  palette: Glaze["palette"]; seed_votes: number; created_at: string; votes?: { count: number }[];
+  id: string; title: string; author: string; author_id: string | null; status: GlazeStatus; review_reason: string | null; kind: Glaze["kind"];
+  layers: Glaze["layers"]; clay_body: string; cone: Glaze["cone"]; atmosphere: Glaze["atmosphere"]; modifiers: Modifier[]; colors: ColorName[];
+  notes: string; photo_url: string | null; palette: Glaze["palette"]; seed_votes: number; created_at: string;
+  votes?: { count: number }[]; reports?: { count: number }[];
 };
 const fromRow = (r: Row): Glaze => ({
-  id: r.id, title: r.title, author: r.author, kind: r.kind, layers: r.layers, clayBody: r.clay_body, cone: r.cone, atmosphere: r.atmosphere,
-  modifiers: r.modifiers, colors: r.colors, notes: r.notes, photoUrl: r.photo_url, palette: r.palette,
-  votes: r.seed_votes + (r.votes?.[0]?.count ?? 0), createdAt: r.created_at,
+  id: r.id, title: r.title, author: r.author, authorId: r.author_id, status: r.status, reviewReason: r.review_reason, kind: r.kind,
+  layers: r.layers, clayBody: r.clay_body, cone: r.cone, atmosphere: r.atmosphere, modifiers: r.modifiers, colors: r.colors,
+  notes: r.notes, photoUrl: r.photo_url, palette: r.palette, votes: r.seed_votes + (r.votes?.[0]?.count ?? 0),
+  reports: r.reports?.[0]?.count ?? 0, createdAt: r.created_at,
 });
 export const toRow = (g: Glaze) => ({
-  id: g.id, title: g.title, author: g.author, kind: g.kind, layers: g.layers, clay_body: g.clayBody, cone: g.cone, atmosphere: g.atmosphere,
-  modifiers: g.modifiers, colors: g.colors, notes: g.notes, photo_url: g.photoUrl, palette: g.palette, seed_votes: g.votes, created_at: g.createdAt,
+  id: g.id, title: g.title, author: g.author, author_id: g.authorId, status: g.status, review_reason: g.reviewReason, kind: g.kind,
+  layers: g.layers, clay_body: g.clayBody, cone: g.cone, atmosphere: g.atmosphere, modifiers: g.modifiers, colors: g.colors,
+  notes: g.notes, photo_url: g.photoUrl, palette: g.palette, seed_votes: g.votes, created_at: g.createdAt,
 });
 
 /** Supabase (Postgres + Storage). Server-only: uses the service role key. */
 class SupabaseStore implements GlazeStore {
   constructor(private db: SupabaseClient) {}
-  private select = "*, votes(count)";
+  private sel = "*, votes(count), reports(count)";
+  private rows = (data: unknown) => (data as Row[]).map(fromRow);
 
-  async list() {
-    const { data, error } = await this.db.from("glazes").select(this.select).order("created_at", { ascending: false }).limit(500);
+  async listPublished() {
+    const { data, error } = await this.db.from("glazes").select(this.sel).eq("status", "published").order("created_at", { ascending: false }).limit(500);
     if (error) throw error;
-    return (data as unknown as Row[]).map(fromRow);
+    return this.rows(data);
+  }
+  async listForReview() {
+    const { data, error } = await this.db.from("glazes").select(this.sel).in("status", ["pending", "hidden"]).order("created_at").limit(200);
+    if (error) throw error;
+    return this.rows(data);
+  }
+  async listByAuthor(authorId: string) {
+    const { data, error } = await this.db.from("glazes").select(this.sel).eq("author_id", authorId).order("created_at", { ascending: false });
+    if (error) throw error;
+    return this.rows(data);
   }
   async get(id: string) {
-    const { data, error } = await this.db.from("glazes").select(this.select).eq("id", id).maybeSingle();
+    const { data, error } = await this.db.from("glazes").select(this.sel).eq("id", id).maybeSingle();
     if (error) throw error;
     return data ? fromRow(data as unknown as Row) : null;
   }
-  async create(input: NewGlaze, photo: File | null) {
+  async create(input: NewGlaze, photo: File, author: Author, status: GlazeStatus, reviewReason: string | null) {
     const id = crypto.randomUUID();
-    let photoUrl: string | null = null;
-    if (photo) {
-      const ext = photo.type.split("/")[1] ?? "jpg";
-      const path = `${id}.${ext}`;
-      const up = await this.db.storage.from("glaze-photos").upload(path, photo, { contentType: photo.type });
-      if (up.error) throw up.error;
-      photoUrl = this.db.storage.from("glaze-photos").getPublicUrl(path).data.publicUrl;
-    }
-    const g = fromInput(id, input, photoUrl);
+    const path = `${author.id}/${id}.${photo.type.split("/")[1] ?? "jpg"}`;
+    const up = await this.db.storage.from("glaze-photos").upload(path, photo, { contentType: photo.type });
+    if (up.error) throw up.error;
+    const photoUrl = this.db.storage.from("glaze-photos").getPublicUrl(path).data.publicUrl;
+    const g = fromInput(id, input, author, photoUrl, status, reviewReason);
     const { error } = await this.db.from("glazes").insert(toRow(g));
     if (error) throw error;
     return g;
   }
-  async toggleVote(glazeId: string, voterId: string) {
-    const del = await this.db.from("votes").delete().eq("glaze_id", glazeId).eq("voter_id", voterId).select("glaze_id");
+  async setStatus(id: string, status: GlazeStatus) {
+    const patch = status === "published" ? { status, review_reason: null } : { status };
+    const { error } = await this.db.from("glazes").update(patch).eq("id", id);
+    if (error) throw error;
+    if (status === "published") await this.db.from("reports").delete().eq("glaze_id", id);
+  }
+  async approvedCount(authorId: string) {
+    const { count, error } = await this.db.from("glazes").select("id", { count: "exact", head: true }).eq("author_id", authorId).eq("status", "published");
+    if (error) throw error;
+    return count ?? 0;
+  }
+  async toggleVote(glazeId: string, userId: string) {
+    const del = await this.db.from("votes").delete().eq("glaze_id", glazeId).eq("voter_id", userId).select("glaze_id");
     if (del.error) throw del.error;
     const voted = !del.data?.length;
-    if (voted) {
-      const ins = await this.db.from("votes").insert({ glaze_id: glazeId, voter_id: voterId });
-      if (ins.error) throw ins.error;
-    }
-    const g = await this.get(glazeId);
-    return { votes: g?.votes ?? 0, voted };
+    if (voted) { const ins = await this.db.from("votes").insert({ glaze_id: glazeId, voter_id: userId }); if (ins.error) throw ins.error; }
+    return { votes: (await this.get(glazeId))?.votes ?? 0, voted };
   }
-  async votedBy(voterId: string) {
-    const { data, error } = await this.db.from("votes").select("glaze_id").eq("voter_id", voterId);
+  async votedBy(userId: string) {
+    const { data, error } = await this.db.from("votes").select("glaze_id").eq("voter_id", userId);
+    if (error) throw error;
+    return (data ?? []).map((r: { glaze_id: string }) => r.glaze_id);
+  }
+  async report(glazeId: string, userId: string, reason: string) {
+    const ins = await this.db.from("reports").upsert({ glaze_id: glazeId, reporter_id: userId, reason }, { onConflict: "glaze_id,reporter_id", ignoreDuplicates: true }).select("glaze_id");
+    if (ins.error) throw ins.error;
+    const alreadyReported = !ins.data?.length;
+    const { data, error } = await this.db.from("reports").select("reason").eq("glaze_id", glazeId);
+    if (error) throw error;
+    const g = await this.get(glazeId);
+    const reports = data?.length ?? 0;
+    const status = statusAfterReport(g!.status, reports);
+    if (status !== g!.status) {
+      const reasons = [...new Set((data ?? []).map((r: { reason: string }) => r.reason))].join(", ");
+      const up = await this.db.from("glazes").update({ status, review_reason: `Reported by ${reports} members: ${reasons}` }).eq("id", glazeId);
+      if (up.error) throw up.error;
+    }
+    return { reports, status, alreadyReported };
+  }
+  async reportedBy(userId: string) {
+    const { data, error } = await this.db.from("reports").select("glaze_id").eq("reporter_id", userId);
     if (error) throw error;
     return (data ?? []).map((r: { glaze_id: string }) => r.glaze_id);
   }
@@ -120,9 +181,7 @@ class SupabaseStore implements GlazeStore {
 
 let store: GlazeStore | undefined;
 export function getStore(): GlazeStore {
-  if (store) return store;
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  store = url && key ? new SupabaseStore(createClient(url, key, { auth: { persistSession: false } })) : new MemoryStore();
+  store ??= supabaseReady() ? new SupabaseStore(createClient(supabaseUrl(), supabaseServiceKey(), { auth: { persistSession: false } })) : new MemoryStore();
   return store;
 }
-export const usingSampleData = () => !(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
+export const usingSampleData = () => !supabaseReady();

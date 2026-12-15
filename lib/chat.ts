@@ -57,7 +57,7 @@ export type ChatTurn = { role: "user" | "assistant"; content: string };
 export type ChatResult = { text: string; feed?: { query: string; filters: Filters } };
 
 export async function runChat(history: ChatTurn[]): Promise<ChatResult> {
-  const all = await getStore().list();
+  const all = await getStore().listPublished();
   let feed: ChatResult["feed"];
 
   const tools = [

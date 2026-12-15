@@ -21,11 +21,23 @@ export type Layer = { brand: string; name: string; coats: number };
 /** Colours used to draw the illustrated test pot when there is no photo. */
 export type Palette = { base: string; top: string; clay: string; speckle: boolean; crackle: boolean; drip: number };
 
+/**
+ * published: in the feed. pending: waiting for an admin (new member or off-list glaze).
+ * hidden: pulled after enough reports, waiting for an admin. rejected: removed by an admin.
+ */
+export const STATUSES = ["published", "pending", "hidden", "rejected"] as const;
+export type GlazeStatus = (typeof STATUSES)[number];
+
 /** A post is either a finished piece or a test-tile combo; both use the same shape. */
 export type Glaze = {
   id: string;
   title: string;
   author: string;
+  authorId: string | null;
+  status: GlazeStatus;
+  /** Why a post is waiting for review, shown in the admin queue. */
+  reviewReason: string | null;
+  reports: number;
   kind: "piece" | "test tile";
   layers: Layer[];
   clayBody: string;

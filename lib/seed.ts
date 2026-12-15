@@ -6,7 +6,7 @@ import type { Glaze, Layer } from "./types";
  */
 const A = "AMACO";
 const L = (brand: string, name: string, coats: number): Layer => ({ brand, name, coats });
-type Row = Omit<Glaze, "createdAt" | "photoUrl" | "kind" | "palette"> & { hoursAgo: number; p: [string, string, string, 0 | 1, 0 | 1, number] };
+type Row = Omit<Glaze, "createdAt" | "photoUrl" | "kind" | "palette" | "authorId" | "status" | "reviewReason" | "reports"> & { hoursAgo: number; p: [string, string, string, 0 | 1, 0 | 1, number] };
 
 const rows: Row[] = [
   { id: "g1", title: "Blue Rutile over Arctic Blue", author: "kiln_kate", layers: [L(A, "PC-21 Arctic Blue", 3), L(A, "PC-20 Blue Rutile", 2)], clayBody: "B-Mix 5", cone: "6", atmosphere: "Oxidation", modifiers: ["PC", "rutile", "float", "gloss", "runny"], colors: ["blue", "white"], votes: 412, hoursAgo: 70, notes: "Dipped Arctic Blue for 3 seconds, brushed Blue Rutile on the top half. Pools beautifully in the throwing lines.", p: ["#2c5f95", "#cfe2ea", "#e7dccb", 0, 0, 40] },
@@ -35,6 +35,10 @@ export function seedGlazes(now = Date.now()): Glaze[] {
   return rows.map(({ hoursAgo, p, ...g }) => ({
     ...g,
     kind: g.id === "g7" || g.id === "g8" ? "test tile" : "piece",
+    authorId: null,
+    status: "published",
+    reviewReason: null,
+    reports: 0,
     photoUrl: null,
     palette: { base: p[0], top: p[1], clay: p[2], speckle: !!p[3], crackle: !!p[4], drip: p[5] },
     createdAt: new Date(now - hoursAgo * 3600e3).toISOString(),
