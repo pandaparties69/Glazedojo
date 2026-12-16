@@ -9,7 +9,6 @@ create index if not exists glazes_status_idx on public.glazes (status, created_a
 create index if not exists glazes_author_idx on public.glazes (author_id, status);
 
 -- Votes now belong to signed-in members.
-delete from public.votes where voter_id not in (select id from auth.users);
 alter table public.votes
   add constraint votes_voter_fk foreign key (voter_id) references auth.users (id) on delete cascade;
 
@@ -23,5 +22,5 @@ create table if not exists public.reports (
 alter table public.reports enable row level security;
 
 -- Only published posts are public. The app's server uses the service role and sees everything.
-drop policy if exists "anyone can read glazes" on public.glazes;
-create policy "anyone can read published glazes" on public.glazes for select using (status = 'published');
+alter policy "anyone can read glazes" on public.glazes rename to "anyone can read published glazes";
+alter policy "anyone can read published glazes" on public.glazes using (status = 'published');

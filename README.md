@@ -25,10 +25,10 @@ Both have free tiers that cover a small community.
 
 **1. Supabase (database, photos, sign-in)**
 1. Create a project at supabase.com.
-2. In the SQL editor, run `supabase/migrations/0001_init.sql`, then `0002_accounts_moderation.sql` (or use `supabase db push`).
-3. From Project Settings > API, copy the project URL, the anon key and the service role key into `.env.local` (see `.env.example`). Add your own email to `ADMIN_EMAILS`.
-4. Sign-in: under Authentication > Providers, email links work out of the box. For Google, create an OAuth client in Google Cloud and paste its ID and secret into the Google provider. Under Authentication > URL Configuration, set the site URL and add `https://YOUR-DOMAIN/auth/callback` (and `http://localhost:3000/auth/callback`) as redirect URLs.
-5. Optionally load the sample glazes: `npm run seed`.
+2. Create the tables: `npx supabase link --project-ref YOUR-REF`, then `npx supabase db push` (preview first with `--dry-run`). Or paste the files in `supabase/migrations/` into the SQL editor, oldest first.
+3. Put your keys in `.env.local` (see `.env.example`): the project URL, the **publishable** key (`sb_publishable_...`) as `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and the **secret** key (`sb_secret_...`) as `SUPABASE_SERVICE_ROLE_KEY`. Both keys are under Project Settings > API Keys. Add your own email to `ADMIN_EMAILS`.
+4. Sign-in settings live in `supabase/config.jsonc` (site URL, redirect URLs, Google). Email links work out of the box. For Google, create an OAuth client in Google Cloud and set `SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID` and `SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET` before `npx supabase config push`, or paste them into Authentication > Providers > Google. Add `https://YOUR-DOMAIN/auth/callback` to `additional_redirect_urls` (or Authentication > URL Configuration).
+5. Optionally load the sample glazes: `npm run seed`, or run `supabase/seed.sql` in the SQL editor (`npm run seed:sql` rebuilds it).
 
 **2. Vercel (hosting)**
 1. Push this repo to GitHub, then import it at vercel.com/new.
