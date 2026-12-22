@@ -49,8 +49,8 @@ function ReportButton({ glaze, user, reported, onReported }: { glaze: Glaze; use
   );
 }
 
-export function Feed({ initialGlazes, initialVoted, initialReported, initialState, sampleData, user, demoAuth, pendingMine, queueCount }: {
-  initialGlazes: Glaze[]; initialVoted: string[]; initialReported: string[]; initialState: FeedState; sampleData: boolean;
+export function Feed({ initialGlazes, initialVoted, initialReported, initialState, sampleData, chatEnabled, user, demoAuth, pendingMine, queueCount }: {
+  initialGlazes: Glaze[]; initialVoted: string[]; initialReported: string[]; initialState: FeedState; sampleData: boolean; chatEnabled: boolean;
   user: User | null; demoAuth: boolean; pendingMine: number; queueCount: number;
 }) {
   const [reported, setReported] = useState(() => new Set(initialReported));
@@ -69,7 +69,7 @@ export function Feed({ initialGlazes, initialVoted, initialReported, initialStat
   const [glazeFind, setGlazeFind] = useState("");
   const [now, setNow] = useState(() => Date.now());
 
-  useEffect(() => { if (window.innerWidth >= 1280) setChatOpen(true); setNow(Date.now()); }, []);
+  useEffect(() => { if (chatEnabled && window.innerWidth >= 1280) setChatOpen(true); setNow(Date.now()); }, [chatEnabled]);
   useEffect(() => { history.replaceState(null, "", location.pathname + feedStateToSearch({ sort, query, filters })); }, [sort, query, filters]);
 
   const list = useMemo(() => sortGlazes(filterGlazes(glazes, query, filters), sort, now), [glazes, query, filters, sort, now]);
@@ -109,7 +109,7 @@ export function Feed({ initialGlazes, initialVoted, initialReported, initialStat
               <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search glazes, brands, clay, notes…" aria-label="Search glazes" />
             </label>
             <button className="hb" type="button" aria-label="Share a glaze" onClick={() => (user ? setSharing(true) : (location.href = "/login"))}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg><span className="lbl">Share a glaze</span></button>
-            <button className="hb pri" type="button" aria-label="Ask Claude" onClick={() => setChatOpen((o) => !o)}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" /></svg><span className="lbl">Ask Claude</span></button>
+            {chatEnabled && <button className="hb pri" type="button" aria-label="Ask Claude" onClick={() => setChatOpen((o) => !o)}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" /></svg><span className="lbl">Ask Claude</span></button>}
             <div className="who">
               {user ? <>
                 <span>{user.name}</span>
@@ -168,7 +168,7 @@ export function Feed({ initialGlazes, initialVoted, initialReported, initialStat
               </span>
             </div>
             <div className="grid">
-              {list.length === 0 && <div className="empty">No glazes match yet. Try removing a filter, or ask Claude for ideas.</div>}
+              {list.length === 0 && <div className="empty">No glazes match yet. Try removing a filter{chatEnabled ? ", or ask Claude for ideas" : ""}.</div>}
               {list.map((g) => (
                 <article key={g.id} className="card" tabIndex={0} aria-label={g.title} onClick={() => setOpenId(g.id)} onKeyDown={(e) => { if (e.key === "Enter") setOpenId(g.id); }}>
                   <span className="pic"><GlazePicture glaze={g} /></span>
@@ -192,7 +192,7 @@ export function Feed({ initialGlazes, initialVoted, initialReported, initialStat
       <Modal open={!!open} onClose={() => setOpenId(null)}>
         {open && <GlazeDetail glaze={open} actions={
           <div className="row">
-            <button className="btn pri" type="button" onClick={() => { setOpenId(null); setChatOpen(true); setChatSeed({ text: `I like "${open.title}" [[${open.id}]]. What else could I try that's similar, or how could I vary it?`, n: Date.now() }); }}>Ask Claude about this</button>
+            {chatEnabled && <button className="btn pri" type="button" onClick={() => { setOpenId(null); setChatOpen(true); setChatSeed({ text: `I like "${open.title}" [[${open.id}]]. What else could I try that's similar, or how could I vary it?`, n: Date.now() }); }}>Ask Claude about this</button>}
             <button className="btn" type="button" onClick={() => { setOpenId(null); setQuery(""); setFilters({ cone: [open.cone], color: open.colors.slice(0, 2) }); }}>Show similar</button>
             <Link className="btn" href={`/glaze/${encodeURIComponent(open.id)}`}>Open page</Link>
             <ReportButton glaze={open} user={user} reported={reported.has(open.id)} onReported={(hidden) => {
@@ -209,7 +209,7 @@ export function Feed({ initialGlazes, initialVoted, initialReported, initialStat
           else { setPending((n) => n + 1); setNotice("Thanks! Your post is waiting for a quick review and will show in the feed once it's approved."); }
         }} />
       </Modal>
-      <Chat open={chatOpen} onClose={() => setChatOpen(false)} glazes={glazes} onOpenGlaze={setOpenId} onFeed={applyFeed} seed={chatSeed} />
+      {chatEnabled && <Chat open={chatOpen} onClose={() => setChatOpen(false)} glazes={glazes} onOpenGlaze={setOpenId} onFeed={applyFeed} seed={chatSeed} />}
     </>
   );
 }

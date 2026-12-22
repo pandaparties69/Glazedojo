@@ -7,7 +7,7 @@ A place for potters to share glaze results and find their next combination.
 - **Share a glaze**: a photo is required, and brand, glaze and clay body are picked from lists, plus layers and coats, cone, colors, modifiers and notes. A post can be a finished piece or a test tile.
 - **Accounts** with Google or email-link sign-in through Supabase. Browsing and the chat are open to everyone; posting, voting and reporting need an account.
 - **Keeping quality high**: a new member's first 2 posts wait in a review queue, as do glazes or clay that aren't on the lists. Members can report a post, and 3 reports hide it until an admin looks. Admins work through it all at `/admin`.
-- **Glaze chat with Claude** that searches the library, links glazes in its replies, and can filter the feed for you.
+- **Glaze chat with Claude** that searches the library, links glazes in its replies, and can filter the feed for you. Optional: without `ANTHROPIC_API_KEY` the chat is hidden everywhere.
 
 ## Run it
 
