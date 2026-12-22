@@ -2,6 +2,7 @@ import Anthropic, { CredentialsError } from "@anthropic-ai/sdk";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { runChat } from "../../../lib/chat";
+import { chatEnabled } from "../../../lib/chatConfig";
 
 export const maxDuration = 60;
 
@@ -11,6 +12,7 @@ const Body = z.object({
 });
 
 export async function POST(req: Request) {
+  if (!chatEnabled()) return NextResponse.json({ error: "The glaze chat is turned off." }, { status: 503 });
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Invalid chat request." }, { status: 400 });
   try {

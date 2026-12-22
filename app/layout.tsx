@@ -7,7 +7,7 @@ const syne = Syne({ subsets: ["latin"], weight: ["700", "800"], variable: "--fon
 
 export const metadata: Metadata = {
   title: "GlazeDojo",
-  description: "Share glaze results, browse by clay body, brand, cone and modifiers, and get glaze ideas from Claude.",
+  description: "Share glaze results and browse by clay body, brand, cone and modifiers.",
 };
 export const viewport: Viewport = { width: "device-width", initialScale: 1 };
 

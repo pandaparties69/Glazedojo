@@ -1,5 +1,6 @@
 import { Feed } from "../components/Feed";
 import { authMode, currentUser } from "../lib/auth";
+import { chatEnabled } from "../lib/chatConfig";
 import { getStore, usingSampleData } from "../lib/store";
 import { parseFeedState } from "../lib/urlState";
 
@@ -19,7 +20,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
     <Feed
       initialGlazes={glazes} initialVoted={voted} initialReported={reported}
       initialState={parseFeedState(await searchParams)} sampleData={usingSampleData()}
-      user={user} demoAuth={authMode() === "demo"}
+      chatEnabled={chatEnabled()} user={user} demoAuth={authMode() === "demo"}
       pendingMine={mine.filter((g) => g.status === "pending").length} queueCount={queue.length}
     />
   );

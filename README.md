@@ -5,9 +5,9 @@ A place for potters to share glaze results and find their next combination.
 - **Feed** sorted by Popular, Rising (votes discounted by age, like Reddit) or New, with a photo or an illustrated test pot for each post.
 - **Filters and search** on clay body, glaze brand, specific glaze, color, cone, modifiers (crackle, flux, float, PC and more) and atmosphere. Each option shows how many glazes match, and the whole search lives in the URL so it can be shared.
 - **Share a glaze**: a photo is required, and brand, glaze and clay body are picked from lists, plus layers and coats, cone, colors, modifiers and notes. A post can be a finished piece or a test tile.
-- **Accounts** with Google or email-link sign-in through Supabase. Browsing and the chat are open to everyone; posting, voting and reporting need an account.
+- **Accounts** with Google or email-link sign-in through Supabase. Browsing and the chat are open to everyone; posting, voting and reporting need an account. Your name in the header opens `/my-glazes`, with everything you've shared and its review status.
 - **Keeping quality high**: a new member's first 2 posts wait in a review queue, as do glazes or clay that aren't on the lists. Members can report a post, and 3 reports hide it until an admin looks. Admins work through it all at `/admin`.
-- **Glaze chat with Claude** that searches the library, links glazes in its replies, and can filter the feed for you.
+- **Glaze chat with Claude** that searches the library, links glazes in its replies, and can filter the feed for you. Optional: without `ANTHROPIC_API_KEY` the chat is hidden everywhere.
 
 ## Run it
 
@@ -25,10 +25,10 @@ Both have free tiers that cover a small community.
 
 **1. Supabase (database, photos, sign-in)**
 1. Create a project at supabase.com.
-2. In the SQL editor, run `supabase/migrations/0001_init.sql`, then `0002_accounts_moderation.sql` (or use `supabase db push`).
-3. From Project Settings > API, copy the project URL, the anon key and the service role key into `.env.local` (see `.env.example`). Add your own email to `ADMIN_EMAILS`.
-4. Sign-in: under Authentication > Providers, email links work out of the box. For Google, create an OAuth client in Google Cloud and paste its ID and secret into the Google provider. Under Authentication > URL Configuration, set the site URL and add `https://YOUR-DOMAIN/auth/callback` (and `http://localhost:3000/auth/callback`) as redirect URLs.
-5. Optionally load the sample glazes: `npm run seed`.
+2. Create the tables: `npx supabase link --project-ref YOUR-REF`, then `npx supabase db push` (preview first with `--dry-run`). Or paste the files in `supabase/migrations/` into the SQL editor, oldest first.
+3. Put your keys in `.env.local` (see `.env.example`): the project URL, the **publishable** key (`sb_publishable_...`) as `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and the **secret** key (`sb_secret_...`) as `SUPABASE_SERVICE_ROLE_KEY`. Both keys are under Project Settings > API Keys. Add your own email to `ADMIN_EMAILS`.
+4. Sign-in settings live in `supabase/config.jsonc` (site URL, redirect URLs, Google). Email links work out of the box. For Google, create an OAuth client in Google Cloud and set `SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID` and `SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET` before `npx supabase config push`, or paste them into Authentication > Providers > Google. Add `https://YOUR-DOMAIN/auth/callback` to `additional_redirect_urls` (or Authentication > URL Configuration).
+5. Optionally load the sample glazes: `npm run seed`, or run `supabase/seed.sql` in the SQL editor (`npm run seed:sql` rebuilds it).
 
 **2. Vercel (hosting)**
 1. Push this repo to GitHub, then import it at vercel.com/new.

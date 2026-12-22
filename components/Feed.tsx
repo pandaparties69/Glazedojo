@@ -12,6 +12,7 @@ import { GlazeDetail } from "./GlazeDetail";
 import { GlazePicture } from "./Pot";
 import { ShareForm } from "./ShareForm";
 
+const FACETS_OPEN_KEY = "gd_filters_open";
 const TITLES: Record<SortMode, string> = { popular: "What potters are firing", rising: "Climbing right now", new: "Fresh out of the kiln" };
 
 function Modal({ open, onClose, children }: { open: boolean; onClose: () => void; children: React.ReactNode }) {
@@ -49,8 +50,8 @@ function ReportButton({ glaze, user, reported, onReported }: { glaze: Glaze; use
   );
 }
 
-export function Feed({ initialGlazes, initialVoted, initialReported, initialState, sampleData, user, demoAuth, pendingMine, queueCount }: {
-  initialGlazes: Glaze[]; initialVoted: string[]; initialReported: string[]; initialState: FeedState; sampleData: boolean;
+export function Feed({ initialGlazes, initialVoted, initialReported, initialState, sampleData, chatEnabled, user, demoAuth, pendingMine, queueCount }: {
+  initialGlazes: Glaze[]; initialVoted: string[]; initialReported: string[]; initialState: FeedState; sampleData: boolean; chatEnabled: boolean;
   user: User | null; demoAuth: boolean; pendingMine: number; queueCount: number;
 }) {
   const [reported, setReported] = useState(() => new Set(initialReported));
@@ -66,10 +67,17 @@ export function Feed({ initialGlazes, initialVoted, initialReported, initialStat
   const [chatOpen, setChatOpen] = useState(false);
   const [chatSeed, setChatSeed] = useState<{ text: string; n: number } | null>(null);
   const [facetsOpen, setFacetsOpen] = useState(false);
+  const [openGroups, setOpenGroups] = useState(() => new Set(FACETS.map((f) => f.key).filter((k) => initialState.filters[k]?.length)));
   const [glazeFind, setGlazeFind] = useState("");
   const [now, setNow] = useState(() => Date.now());
 
-  useEffect(() => { if (window.innerWidth >= 1280) setChatOpen(true); setNow(Date.now()); }, []);
+  useEffect(() => { if (chatEnabled && window.innerWidth >= 1280) setChatOpen(true); setNow(Date.now()); }, [chatEnabled]);
+  // Runs before the effect below rewrites the URL.
+  useEffect(() => {
+    if (user && new URLSearchParams(location.search).has("share")) setSharing(true);
+    // On wide screens the panel sits beside the feed, so remember whether it was left open. On phones it covers the feed.
+    try { if (window.innerWidth > 900 && localStorage.getItem(FACETS_OPEN_KEY) === "1") setFacetsOpen(true); } catch { /* storage blocked */ }
+  }, [user]);
   useEffect(() => { history.replaceState(null, "", location.pathname + feedStateToSearch({ sort, query, filters })); }, [sort, query, filters]);
 
   const list = useMemo(() => sortGlazes(filterGlazes(glazes, query, filters), sort, now), [glazes, query, filters, sort, now]);
@@ -81,6 +89,10 @@ export function Feed({ initialGlazes, initialVoted, initialReported, initialStat
     const cur = f[k] ?? [];
     return { ...f, [k]: cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v] };
   });
+  const showFacets = (on: boolean) => {
+    setFacetsOpen(on);
+    try { if (window.innerWidth > 900) localStorage.setItem(FACETS_OPEN_KEY, on ? "1" : "0"); } catch { /* storage blocked */ }
+  };
   const clearAll = () => { setFilters({}); setQuery(""); setGlazeFind(""); };
 
   async function vote(id: string) {
@@ -109,10 +121,10 @@ export function Feed({ initialGlazes, initialVoted, initialReported, initialStat
               <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search glazes, brands, clay, notes…" aria-label="Search glazes" />
             </label>
             <button className="hb" type="button" aria-label="Share a glaze" onClick={() => (user ? setSharing(true) : (location.href = "/login"))}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg><span className="lbl">Share a glaze</span></button>
-            <button className="hb pri" type="button" aria-label="Ask Claude" onClick={() => setChatOpen((o) => !o)}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" /></svg><span className="lbl">Ask Claude</span></button>
+            {chatEnabled && <button className="hb pri" type="button" aria-label="Ask Claude" onClick={() => setChatOpen((o) => !o)}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" /></svg><span className="lbl">Ask Claude</span></button>}
             <div className="who">
               {user ? <>
-                <span>{user.name}</span>
+                <Link href="/my-glazes" title="Your glazes">{user.name}</Link>
                 {user.isAdmin && <Link href="/admin">Review queue{queueCount ? ` (${queueCount})` : ""}</Link>}
                 <form action="/api/auth/signout" method="post"><button type="submit">Sign out</button></form>
               </> : <Link href="/login">Sign in</Link>}
@@ -132,15 +144,18 @@ export function Feed({ initialGlazes, initialVoted, initialReported, initialStat
             </div>
           </div>
         </section>
-        <main className="wrap">
-          <aside className={`facets${facetsOpen ? " open" : ""}`} aria-label="Filters">
-            <div className="fhead"><h2>Filters</h2><span><button className="link" type="button" onClick={clearAll}>Clear all</button> <button className="link fbtn" type="button" onClick={() => setFacetsOpen(false)}>Done</button></span></div>
+        <main className={`wrap${facetsOpen ? " withFacets" : ""}`}>
+          <aside id="filters" className={`facets${facetsOpen ? " open" : ""}`} aria-label="Filters">
+            <div className="fhead"><h2>Filters</h2><span className="row" style={{ columnGap: 16 }}><button className="link" type="button" onClick={clearAll}>Clear all</button> <button className="link" type="button" onClick={() => showFacets(false)}>Done</button></span></div>
             {FACETS.map((f) => {
               let opts = counts[f.key];
               if (f.key === "glaze" && glazeFind) opts = opts.filter(([v]) => v.toLowerCase().includes(glazeFind.toLowerCase()));
               const sel = filters[f.key] ?? [];
               return (
-                <details className="f" key={f.key} open={f.key !== "glaze" && f.key !== "atmosphere"}>
+                <details className="f" key={f.key} open={openGroups.has(f.key)} onToggle={(e) => {
+                  const on = e.currentTarget.open;
+                  setOpenGroups((s) => { if (s.has(f.key) === on) return s; const n = new Set(s); on ? n.add(f.key) : n.delete(f.key); return n; });
+                }}>
                   <summary>{f.label}{sel.length ? ` (${sel.length})` : ""}</summary>
                   {f.key === "glaze" && <input className="fsearch" value={glazeFind} onChange={(e) => setGlazeFind(e.target.value)} placeholder="Find a glaze…" aria-label="Find a specific glaze" />}
                   <div className={f.key === "glaze" || f.key === "clay" ? "olist" : undefined}>
@@ -161,14 +176,14 @@ export function Feed({ initialGlazes, initialVoted, initialReported, initialStat
             {(notice || pending > 0) && <p className="banner" role="status">{notice || `You have ${pending} post${pending === 1 ? "" : "s"} waiting for review. New members' first posts are checked before they appear.`}</p>}
             <div className="bar">
               <span className="count">{list.length} glaze{list.length === 1 ? "" : "s"}</span>
-              <button className="btn fbtn" type="button" onClick={() => setFacetsOpen(true)}>Filters</button>
+              <button className="btn" type="button" aria-expanded={facetsOpen} aria-controls="filters" onClick={() => showFacets(!facetsOpen)}>{facetsOpen ? "Hide filters" : `Filters${chips.length ? ` (${chips.length})` : ""}`}</button>
               <span className="row">
                 {query && <span className="chip">“{query}”<button type="button" onClick={() => setQuery("")} aria-label="Clear search">×</button></span>}
                 {chips.map(({ k, v }) => <span className="chip" key={k + v}>{k === "cone" ? `Cone ${v}` : v}<button type="button" onClick={() => toggle(k, v)} aria-label={`Remove ${v}`}>×</button></span>)}
               </span>
             </div>
             <div className="grid">
-              {list.length === 0 && <div className="empty">No glazes match yet. Try removing a filter, or ask Claude for ideas.</div>}
+              {list.length === 0 && <div className="empty">No glazes match yet. Try removing a filter{chatEnabled ? ", or ask Claude for ideas" : ""}.</div>}
               {list.map((g) => (
                 <article key={g.id} className="card" tabIndex={0} aria-label={g.title} onClick={() => setOpenId(g.id)} onKeyDown={(e) => { if (e.key === "Enter") setOpenId(g.id); }}>
                   <span className="pic"><GlazePicture glaze={g} /></span>
@@ -192,7 +207,7 @@ export function Feed({ initialGlazes, initialVoted, initialReported, initialStat
       <Modal open={!!open} onClose={() => setOpenId(null)}>
         {open && <GlazeDetail glaze={open} actions={
           <div className="row">
-            <button className="btn pri" type="button" onClick={() => { setOpenId(null); setChatOpen(true); setChatSeed({ text: `I like "${open.title}" [[${open.id}]]. What else could I try that's similar, or how could I vary it?`, n: Date.now() }); }}>Ask Claude about this</button>
+            {chatEnabled && <button className="btn pri" type="button" onClick={() => { setOpenId(null); setChatOpen(true); setChatSeed({ text: `I like "${open.title}" [[${open.id}]]. What else could I try that's similar, or how could I vary it?`, n: Date.now() }); }}>Ask Claude about this</button>}
             <button className="btn" type="button" onClick={() => { setOpenId(null); setQuery(""); setFilters({ cone: [open.cone], color: open.colors.slice(0, 2) }); }}>Show similar</button>
             <Link className="btn" href={`/glaze/${encodeURIComponent(open.id)}`}>Open page</Link>
             <ReportButton glaze={open} user={user} reported={reported.has(open.id)} onReported={(hidden) => {
@@ -209,7 +224,7 @@ export function Feed({ initialGlazes, initialVoted, initialReported, initialStat
           else { setPending((n) => n + 1); setNotice("Thanks! Your post is waiting for a quick review and will show in the feed once it's approved."); }
         }} />
       </Modal>
-      <Chat open={chatOpen} onClose={() => setChatOpen(false)} glazes={glazes} onOpenGlaze={setOpenId} onFeed={applyFeed} seed={chatSeed} />
+      {chatEnabled && <Chat open={chatOpen} onClose={() => setChatOpen(false)} glazes={glazes} onOpenGlaze={setOpenId} onFeed={applyFeed} seed={chatSeed} />}
     </>
   );
 }
