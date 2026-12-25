@@ -7,7 +7,8 @@ export const GLAZE_CATALOG: Record<string, string[]> = {
   AMACO: [
     "PC Flux", "PC-12 Old Copper", "PC-15 Satin Oribe", "PC-20 Blue Rutile", "PC-21 Arctic Blue", "PC-23 Indigo Float",
     "PC-25 Textured Turquoise", "PC-27 Tourmaline", "PC-28 Frosted Melon", "PC-29 Deep Olive Speckle", "PC-30 Temmoku",
-    "PC-31 Oatmeal", "PC-33 Iron Lustre", "PC-36 Ironstone", "PC-42 Seaweed", "PC-57 Smokey Merlot", "PC-59 Cosmic Tea Dust",
+    "PC-31 Oatmeal", "PC-33 Iron Lustre", "PC-36 Ironstone", "PC-42 Seaweed", "PC-55 Chun Plum", "PC-57 Smokey Merlot", "PC-59 Cosmic Tea Dust",
+    "CR-18 Speckled Flux Crawl",
   ],
   Coyote: ["Oribe", "Really Red", "Shino"],
   Duncan: ["Crackle White"],
