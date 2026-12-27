@@ -35,6 +35,13 @@ describe("filtering and search", () => {
     const r = filterGlazes(all, "", { glaze: ["AMACO PCF-21 Ocean Drift"] });
     expect(r.map((g) => g.id).sort()).toEqual(["g18", "g2"]);
   });
+  it("finds and counts a mixed-clay post under each of its clays", () => {
+    const mixed = [{ ...all[0], clays: ["Porcelain", "Red stoneware"] }];
+    for (const clay of mixed[0].clays) expect(filterGlazes(mixed, "", { clay: [clay] })).toHaveLength(1);
+    expect(filterGlazes(mixed, "", { clay: ["B-Mix 5"] })).toHaveLength(0);
+    expect(filterGlazes(mixed, "porcelain red", {})).toHaveLength(1);
+    expect(facetCounts(mixed, "", {}).clay).toEqual([["Porcelain", 1], ["Red stoneware", 1]]);
+  });
   it("counts facet options ignoring that facet's own selection", () => {
     const c = facetCounts(all, "", { cone: ["10"] });
     expect(Object.fromEntries(c.cone)).toEqual({ "06": 1, "6": 17, "10": 2 } as Record<string, number>);

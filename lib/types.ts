@@ -16,6 +16,9 @@ export const COLORS = {
 export type ColorName = keyof typeof COLORS;
 export const COLOR_NAMES = Object.keys(COLORS) as ColorName[];
 
+/** The most clays one post can list. */
+export const MAX_CLAYS = 4;
+
 export type Layer = { brand: string; name: string; coats: number };
 
 /** Colours used to draw the illustrated test pot when there is no photo. */
@@ -40,7 +43,8 @@ export type Glaze = {
   reports: number;
   kind: "piece" | "test tile";
   layers: Layer[];
-  clayBody: string;
+  /** One clay, or several when they were mixed, marbled or layered in the same piece. */
+  clays: string[];
   cone: Cone;
   atmosphere: Atmosphere;
   modifiers: Modifier[];

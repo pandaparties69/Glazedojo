@@ -15,7 +15,7 @@ export function GlazeDetail({ glaze, actions }: { glaze: Glaze; actions?: React.
           <ol>{glaze.layers.map((l, i) => <li key={i}>{l.brand} {l.name}, {l.coats} coat{l.coats === 1 ? "" : "s"}</li>)}</ol>
         </div>
         <dl>
-          <dt>Clay body</dt><dd>{glaze.clayBody}</dd>
+          <dt>{glaze.clays.length > 1 ? "Mixed clays" : "Clay body"}</dt><dd>{glaze.clays.join(" + ")}</dd>
           <dt>Cone</dt><dd>{glaze.cone}, {glaze.atmosphere.toLowerCase()}</dd>
           <dt>Modifiers</dt><dd>{glaze.modifiers.join(", ") || "None"}</dd>
           <dt>Colors</dt><dd>{glaze.colors.join(", ") || "Not set"}</dd>

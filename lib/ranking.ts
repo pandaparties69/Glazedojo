@@ -17,7 +17,7 @@ export function sortGlazes(list: Glaze[], mode: SortMode, now = Date.now()): Gla
 }
 
 export const FACETS: { key: FacetKey; label: string; values: (g: Glaze) => string[] }[] = [
-  { key: "clay", label: "Clay body", values: (g) => [g.clayBody] },
+  { key: "clay", label: "Clay body", values: (g) => g.clays },
   { key: "brand", label: "Glaze brand", values: (g) => [...new Set(g.layers.map((l) => l.brand))] },
   { key: "glaze", label: "Specific glaze", values: (g) => g.layers.map((l) => `${l.brand} ${l.name}`) },
   { key: "color", label: "Color", values: (g) => g.colors },
@@ -27,7 +27,7 @@ export const FACETS: { key: FacetKey; label: string; values: (g: Glaze) => strin
 ];
 
 export function searchText(g: Glaze): string {
-  return [g.title, g.author, g.clayBody, g.notes, `cone ${g.cone}`, g.atmosphere, g.kind, ...g.layers.map((l) => `${l.brand} ${l.name}`), ...g.modifiers, ...g.colors].join(" ").toLowerCase();
+  return [g.title, g.author, ...g.clays, g.notes, `cone ${g.cone}`, g.atmosphere, g.kind, ...g.layers.map((l) => `${l.brand} ${l.name}`), ...g.modifiers, ...g.colors].join(" ").toLowerCase();
 }
 
 /** Every word of the query must appear. Within a facet values are OR; across facets they are AND. */

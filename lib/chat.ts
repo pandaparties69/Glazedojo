@@ -24,7 +24,7 @@ const filterShape = {
 type FilterInput = { text?: string; clay?: string[]; brand?: string[]; color?: string[]; cone?: string[]; modifiers?: string[] };
 
 const brief = (g: Glaze) => ({
-  id: g.id, title: g.title, layers: g.layers.map((l) => `${l.brand} ${l.name} x${l.coats}`), clay: g.clayBody, cone: g.cone,
+  id: g.id, title: g.title, layers: g.layers.map((l) => `${l.brand} ${l.name} x${l.coats}`), clays: g.clays, cone: g.cone,
   atmosphere: g.atmosphere, modifiers: g.modifiers, colors: g.colors, votes: g.votes,
 });
 
@@ -33,9 +33,9 @@ function search(all: Glaze[], i: FilterInput): Glaze[] {
   const loose = (vals: string[] | undefined, have: string[]) => !vals?.length || vals.some((v) => have.some((h) => h.toLowerCase().includes(v.toLowerCase())));
   const strict: Filters = { color: i.color, cone: i.cone, modifier: i.modifiers };
   return filterGlazes(all, "", strict).filter((g) => {
-    if (!loose(i.clay, [g.clayBody]) || !loose(i.brand, g.layers.map((l) => l.brand))) return false;
+    if (!loose(i.clay, g.clays) || !loose(i.brand, g.layers.map((l) => l.brand))) return false;
     if (!i.text) return true;
-    const hay = `${g.title} ${g.notes} ${g.clayBody} ${g.layers.map((l) => `${l.brand} ${l.name}`).join(" ")}`.toLowerCase();
+    const hay = `${g.title} ${g.notes} ${g.clays.join(" ")} ${g.layers.map((l) => `${l.brand} ${l.name}`).join(" ")}`.toLowerCase();
     return i.text.toLowerCase().split(/\s+/).filter(Boolean).some((w) => hay.includes(w));
   });
 }
@@ -46,7 +46,7 @@ function toFeedFilters(all: Glaze[], i: FilterInput): { query: string; filters: 
   return {
     query: i.text ?? "",
     filters: {
-      clay: pick(i.clay, all.map((g) => g.clayBody)),
+      clay: pick(i.clay, all.flatMap((g) => g.clays)),
       brand: pick(i.brand, all.flatMap((g) => g.layers.map((l) => l.brand))),
       color: i.color ?? [], cone: i.cone ?? [], modifier: i.modifiers ?? [],
     },
@@ -69,7 +69,7 @@ export async function runChat(history: ChatTurn[]): Promise<ChatResult> {
         const res = sortGlazes(search(all, input), "popular").slice(0, 8);
         return JSON.stringify({
           count: res.length, glazes: res.map(brief),
-          library: { clays: [...new Set(all.map((g) => g.clayBody))], brands: [...new Set(all.flatMap((g) => g.layers.map((l) => l.brand)))] },
+          library: { clays: [...new Set(all.flatMap((g) => g.clays))], brands: [...new Set(all.flatMap((g) => g.layers.map((l) => l.brand)))] },
         });
       },
     }),
