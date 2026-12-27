@@ -4,7 +4,7 @@ import { useState } from "react";
 import { CLAY_BODIES, GLAZE_CATALOG, OTHER, RECIPE_BRAND } from "../lib/catalog";
 import { COLORS, COLOR_NAMES, CONES, MODIFIERS, MODIFIER_LABELS, type Glaze } from "../lib/types";
 
-type LayerDraft = { brand: string; name: string; customBrand: string; customName: string; coats: number };
+type LayerDraft = { brand: string; name: string; customBrand: string; customName: string; coats: number | "" };
 const BRANDS = [...Object.keys(GLAZE_CATALOG), RECIPE_BRAND];
 const blank = (brand = ""): LayerDraft => ({ brand, name: "", customBrand: "", customName: "", coats: 2 });
 
@@ -12,7 +12,7 @@ const blank = (brand = ""): LayerDraft => ({ brand, name: "", customBrand: "", c
 function resolve(l: LayerDraft) {
   const brand = l.brand === OTHER ? l.customBrand.trim() : l.brand;
   const free = l.brand === OTHER || l.brand === RECIPE_BRAND || l.name === OTHER;
-  return { brand, name: free ? l.customName.trim() : l.name, coats: l.coats };
+  return { brand, name: free ? l.customName.trim() : l.name, coats: Number(l.coats) };
 }
 
 export function ShareForm({ onDone }: { onDone: (g: Glaze) => void }) {
@@ -80,7 +80,7 @@ export function ShareForm({ onDone }: { onDone: (g: Glaze) => void }) {
                       <option value={OTHER}>Not listed…</option>
                     </select>
                   ) : <span className="layers">{l.brand === RECIPE_BRAND ? "Name your recipe below" : l.brand === OTHER ? "Type the brand and glaze below" : ""}</span>}
-                  <input type="number" min={1} max={6} required aria-label={`Layer ${i + 1} coats`} title="Coats" value={l.coats} onChange={(e) => setLayer(i, { coats: Number(e.target.value) || 1 })} />
+                  <input type="number" min={1} max={6} required aria-label={`Layer ${i + 1} coats`} title="Coats" value={l.coats} onChange={(e) => setLayer(i, { coats: e.target.value === "" ? "" : Number(e.target.value) })} />
                   <button type="button" aria-label={`Remove layer ${i + 1}`} onClick={() => setLayers((ls) => (ls.length > 1 ? ls.filter((_, j) => j !== i) : ls))}>×</button>
                 </div>
                 {typedName && (
