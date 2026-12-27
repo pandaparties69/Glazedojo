@@ -32,7 +32,7 @@ describe("filtering and search", () => {
     expect(filterGlazes(all, "coyote", {}).length).toBe(2);
   });
   it("filters on a specific glaze by brand and name", () => {
-    const r = filterGlazes(all, "", { glaze: ["AMACO PC Flux"] });
+    const r = filterGlazes(all, "", { glaze: ["AMACO PCF-21 Ocean Drift"] });
     expect(r.map((g) => g.id).sort()).toEqual(["g18", "g2"]);
   });
   it("counts facet options ignoring that facet's own selection", () => {

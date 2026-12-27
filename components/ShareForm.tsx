@@ -1,4 +1,5 @@
 "use client";
+import { GLAZE_LINES } from "../lib/catalog";
 import { useState } from "react";
 import { CLAY_BODIES, GLAZE_CATALOG, OTHER, RECIPE_BRAND } from "../lib/catalog";
 import { COLORS, COLOR_NAMES, CONES, MODIFIERS, MODIFIER_LABELS, type Glaze } from "../lib/types";
@@ -73,7 +74,9 @@ export function ShareForm({ onDone }: { onDone: (g: Glaze) => void }) {
                   {names ? (
                     <select aria-label={`Layer ${i + 1} glaze`} value={l.name} required onChange={(e) => setLayer(i, { name: e.target.value })}>
                       <option value="" disabled>Glaze</option>
-                      {names.map((n) => <option key={n} value={n}>{n}</option>)}
+                      {GLAZE_LINES[l.brand]
+                        ? Object.entries(GLAZE_LINES[l.brand]).map(([line, ns]) => <optgroup key={line} label={line}>{ns.map((n) => <option key={n} value={n}>{n}</option>)}</optgroup>)
+                        : names.map((n) => <option key={n} value={n}>{n}</option>)}
                       <option value={OTHER}>Not listed…</option>
                     </select>
                   ) : <span className="layers">{l.brand === RECIPE_BRAND ? "Name your recipe below" : l.brand === OTHER ? "Type the brand and glaze below" : ""}</span>}
