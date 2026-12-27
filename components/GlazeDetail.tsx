@@ -1,11 +1,12 @@
 import type { Glaze } from "../lib/types";
 import { timeAgo } from "../lib/format";
-import { GlazePicture } from "./Pot";
+import { PhotoZoom } from "./PhotoZoom";
+import { Pot } from "./Pot";
 
 export function GlazeDetail({ glaze, actions }: { glaze: Glaze; actions?: React.ReactNode }) {
   return (
     <div className="dg">
-      <span className="pic"><GlazePicture glaze={glaze} /></span>
+      {glaze.photoUrl ? <PhotoZoom src={glaze.photoUrl} title={glaze.title} /> : <span className="pic"><Pot glaze={glaze} /></span>}
       <div className="db">
         <h2>{glaze.title}</h2>
         <div className="layers">Shared by {glaze.author} · {timeAgo(glaze.createdAt)} · ▲ {glaze.votes} · {glaze.kind}</div>
