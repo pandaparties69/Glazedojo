@@ -1,6 +1,7 @@
 "use client";
+import { GLAZE_LINES } from "../lib/catalog";
 import { useState } from "react";
-import { CLAY_BODIES, GLAZE_CATALOG, GLAZE_LINES, OTHER, RECIPE_BRAND } from "../lib/catalog";
+import { CLAY_BODIES, GLAZE_CATALOG, OTHER, RECIPE_BRAND } from "../lib/catalog";
 import { COLORS, COLOR_NAMES, CONES, MODIFIERS, MODIFIER_LABELS, type Glaze } from "../lib/types";
 
 type LayerDraft = { brand: string; name: string; customBrand: string; customName: string; coats: number };
