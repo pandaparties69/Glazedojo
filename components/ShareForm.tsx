@@ -1,8 +1,9 @@
 "use client";
 import { GLAZE_LINES } from "../lib/catalog";
 import { useState } from "react";
-import { CLAY_BODIES, GLAZE_CATALOG, OTHER, RECIPE_BRAND } from "../lib/catalog";
-import { COLORS, COLOR_NAMES, CONES, MODIFIERS, MODIFIER_LABELS, type Glaze } from "../lib/types";
+import { CLAY_BODIES, GLAZE_CATALOG, OTHER, RECIPE_BRAND, isListedClay } from "../lib/catalog";
+import { offListReasons } from "../lib/moderation";
+import { COLORS, COLOR_NAMES, CONES, MODIFIERS, MODIFIER_LABELS, type Glaze, type Layer } from "../lib/types";
 
 type LayerDraft = { brand: string; name: string; customBrand: string; customName: string; coats: number };
 const BRANDS = [...Object.keys(GLAZE_CATALOG), RECIPE_BRAND];
@@ -15,12 +16,25 @@ function resolve(l: LayerDraft) {
   return { brand, name: free ? l.customName.trim() : l.name, coats: l.coats };
 }
 
-export function ShareForm({ onDone }: { onDone: (g: Glaze) => void }) {
-  const [layers, setLayers] = useState<LayerDraft[]>([{ ...blank("AMACO"), coats: 3 }]);
-  const [clay, setClay] = useState("");
+/** The reverse of resolve: fills the pickers from a saved layer, using "Other" for anything that isn't on the lists. */
+function toDraft({ brand, name, coats }: Layer): LayerDraft {
+  if (brand === RECIPE_BRAND) return { ...blank(brand), customName: name, coats };
+  const names = GLAZE_CATALOG[brand];
+  if (!names) return { ...blank(OTHER), customBrand: brand, customName: name, coats };
+  return names.includes(name) ? { ...blank(brand), name, coats } : { ...blank(brand), name: OTHER, customName: name, coats };
+}
+
+/** Shares a new glaze or, when given `glaze`, edits that post. The photo can't be changed in an edit. */
+export function ShareForm({ glaze, skipsReview = false, onDone, onCancel }: { glaze?: Glaze; skipsReview?: boolean; onDone: (g: Glaze) => void; onCancel?: () => void }) {
+  const [layers, setLayers] = useState<LayerDraft[]>(() => glaze?.layers.map(toDraft) ?? [{ ...blank("AMACO"), coats: 3 }]);
+  const [clay, setClay] = useState(!glaze ? "" : isListedClay(glaze.clayBody) ? glaze.clayBody : OTHER);
+  const [customClay, setCustomClay] = useState(clay === OTHER ? glaze!.clayBody : "");
+  const clayBody = clay === OTHER ? customClay.trim() : clay;
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const offList = layers.some((l) => l.brand === OTHER || l.name === OTHER) || clay === OTHER;
+  const offList = !skipsReview && (glaze
+    ? glaze.status === "published" && offListReasons({ layers: layers.map(resolve).filter((l) => l.brand && l.name), clayBody: clayBody || glaze.clayBody }, glaze).length > 0
+    : layers.some((l) => l.brand === OTHER || l.name === OTHER) || clay === OTHER);
   const setLayer = (i: number, patch: Partial<LayerDraft>) => setLayers((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)));
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
@@ -32,31 +46,38 @@ export function ShareForm({ onDone }: { onDone: (g: Glaze) => void }) {
     if (!colors.length) return setError("Pick at least one color.");
     const data = {
       title: f.get("title"), kind: f.get("kind"), layers: resolved,
-      clayBody: clay === OTHER ? String(f.get("customClay") ?? "").trim() : clay,
-      cone: f.get("cone"), atmosphere: f.get("atmosphere"), modifiers: f.getAll("modifiers"), colors, notes: f.get("notes"),
+      clayBody, cone: f.get("cone"), atmosphere: f.get("atmosphere"), modifiers: f.getAll("modifiers"), colors, notes: f.get("notes"),
       baseColor: f.get("baseColor"), topColor: f.get("topColor"),
     };
-    const body = new FormData();
-    body.set("data", JSON.stringify(data));
-    body.set("photo", f.get("photo") as File);
+    const failed = glaze ? "Could not save your changes." : "Could not post the glaze.";
     setBusy(true); setError("");
     try {
-      const res = await fetch("/api/glazes", { method: "POST", body });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error ?? "Could not post the glaze.");
+      let res: Response;
+      if (glaze) {
+        res = await fetch(`/api/glazes/${encodeURIComponent(glaze.id)}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(data) });
+      } else {
+        const body = new FormData();
+        body.set("data", JSON.stringify(data));
+        body.set("photo", f.get("photo") as File);
+        res = await fetch("/api/glazes", { method: "POST", body });
+      }
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.glaze) throw new Error(json.error ?? failed);
       onDone(json.glaze);
-    } catch (err) { setError(err instanceof Error ? err.message : "Could not post the glaze."); }
+    } catch (err) { setError(err instanceof Error ? err.message : failed); }
     finally { setBusy(false); }
   }
 
   return (
     <form className="up" onSubmit={submit}>
-      <h2>Share a glaze</h2>
+      <h2>{glaze ? "Edit post" : "Share a glaze"}</h2>
       <div className="two">
-        <label>Title<input name="title" required minLength={4} maxLength={80} placeholder="e.g. Blue Rutile over Arctic Blue" /></label>
-        <label>Post type<select name="kind" defaultValue="piece"><option value="piece">Finished piece</option><option value="test tile">Test tile</option></select></label>
+        <label>Title<input name="title" defaultValue={glaze?.title} required minLength={4} maxLength={80} placeholder="e.g. Blue Rutile over Arctic Blue" /></label>
+        <label>Post type<select name="kind" defaultValue={glaze?.kind ?? "piece"}><option value="piece">Finished piece</option><option value="test tile">Test tile</option></select></label>
       </div>
-      <label>Photo of the fired glaze<input name="photo" type="file" accept="image/jpeg,image/png,image/webp" required /></label>
+      {glaze
+        ? <p className="layers" style={{ margin: 0 }}>The photo stays the same. For a new firing or a new photo, share a new post.</p>
+        : <label>Photo of the fired glaze<input name="photo" type="file" accept="image/jpeg,image/png,image/webp" required /></label>}
       <fieldset>
         <legend>Glaze layers, bottom coat first</legend>
         <div style={{ display: "grid", gap: 10 }}>
@@ -103,23 +124,24 @@ export function ShareForm({ onDone }: { onDone: (g: Glaze) => void }) {
             <option value={OTHER}>Other clay…</option>
           </select>
         </label>
-        {clay === OTHER && <label>Clay name<input name="customClay" required minLength={2} maxLength={60} placeholder="e.g. Standard 266" /></label>}
-        <label>Cone<select name="cone" defaultValue="6">{CONES.map((c) => <option key={c}>{c}</option>)}</select></label>
-        <label>Atmosphere<select name="atmosphere"><option>Oxidation</option><option>Reduction</option></select></label>
+        {clay === OTHER && <label>Clay name<input value={customClay} onChange={(e) => setCustomClay(e.target.value)} required minLength={2} maxLength={60} placeholder="e.g. Standard 266" /></label>}
+        <label>Cone<select name="cone" defaultValue={glaze?.cone ?? "6"}>{CONES.map((c) => <option key={c}>{c}</option>)}</select></label>
+        <label>Atmosphere<select name="atmosphere" defaultValue={glaze?.atmosphere}><option>Oxidation</option><option>Reduction</option></select></label>
       </div>
-      {offList && <p className="banner">Glazes or clay that aren&apos;t on the list are welcome, but the post waits for a quick review before it shows in the feed.</p>}
+      {offList && <p className="banner">Glazes or clay that aren&apos;t on the list are welcome, but the post {glaze ? "leaves the feed until it has had a quick review" : "waits for a quick review before it shows in the feed"}.</p>}
       <fieldset><legend>Colors (pick at least one)</legend><div className="checks">
-        {COLOR_NAMES.map((c) => <label key={c}><input type="checkbox" name="colors" value={c} /><i className="dot" style={{ background: COLORS[c] }} />{c}</label>)}
+        {COLOR_NAMES.map((c) => <label key={c}><input type="checkbox" name="colors" value={c} defaultChecked={glaze?.colors.includes(c)} /><i className="dot" style={{ background: COLORS[c] }} />{c}</label>)}
       </div></fieldset>
       <fieldset><legend>Modifiers</legend><div className="checks">
-        {MODIFIERS.map((m) => <label key={m}><input type="checkbox" name="modifiers" value={m} />{MODIFIER_LABELS[m] ?? m}</label>)}
+        {MODIFIERS.map((m) => <label key={m}><input type="checkbox" name="modifiers" value={m} defaultChecked={glaze?.modifiers.includes(m)} />{MODIFIER_LABELS[m] ?? m}</label>)}
       </div></fieldset>
       <label>Swatch colors for chips and previews
-        <span className="row"><input name="baseColor" type="color" defaultValue="#1f5f8b" aria-label="Base glaze color" /><input name="topColor" type="color" defaultValue="#bfe0e6" aria-label="Top glaze color" /></span>
+        <span className="row"><input name="baseColor" type="color" defaultValue={glaze?.palette.base ?? "#1f5f8b"} aria-label="Base glaze color" /><input name="topColor" type="color" defaultValue={glaze?.palette.top ?? "#bfe0e6"} aria-label="Top glaze color" /></span>
       </label>
-      <label>Notes<textarea name="notes" rows={3} maxLength={600} placeholder="Application, thickness, firing schedule, what surprised you" /></label>
+      <label>Notes<textarea name="notes" defaultValue={glaze?.notes} rows={3} maxLength={600} placeholder="Application, thickness, firing schedule, what surprised you" /></label>
       <div className="row" style={{ alignItems: "center" }}>
-        <button className="btn pri" type="submit" disabled={busy}>{busy ? "Posting…" : "Post glaze"}</button>
+        <button className="btn pri" type="submit" disabled={busy}>{glaze ? (busy ? "Saving…" : "Save changes") : busy ? "Posting…" : "Post glaze"}</button>
+        {onCancel && <button className="btn" type="button" onClick={onCancel}>Cancel</button>}
         {error && <span className="err" role="alert">{error}</span>}
       </div>
     </form>

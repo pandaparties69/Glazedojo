@@ -16,6 +16,10 @@ export interface GlazeStore {
   listByAuthor(authorId: string): Promise<Glaze[]>;
   get(id: string): Promise<Glaze | null>;
   create(input: NewGlaze, photo: File, author: Author, status: GlazeStatus, reviewReason: string | null): Promise<Glaze>;
+  /** Saves an edit. Returns null if the post was deleted or its status changed since `before` was read. */
+  update(before: Glaze, input: NewGlaze, review: Pick<Glaze, "status" | "reviewReason">): Promise<Glaze | null>;
+  /** Deletes the post with its votes, reports and uploaded photo. */
+  remove(glaze: Glaze): Promise<void>;
   setStatus(id: string, status: GlazeStatus): Promise<void>;
   /** How many of this member's posts are published, which decides whether new posts need review. */
   approvedCount(authorId: string): Promise<number>;
@@ -30,8 +34,22 @@ const fromInput = (id: string, input: NewGlaze, author: Author, photoUrl: string
   layers: input.layers, clayBody: input.clayBody, cone: input.cone, atmosphere: input.atmosphere,
   modifiers: input.modifiers as Modifier[], colors: input.colors as ColorName[], notes: input.notes, photoUrl,
   palette: { base: input.baseColor, top: input.topColor, clay: "#e7dccb", speckle: input.modifiers.includes("speckle"), crackle: input.modifiers.includes("crackle"), drip: input.modifiers.includes("runny") ? 50 : 30 },
-  votes: 0, createdAt: new Date().toISOString(),
+  votes: 0, createdAt: new Date().toISOString(), editedAt: null,
 });
+
+/** The fields an edit can change. The photo, author, votes and post date always stay as they were. */
+const editedFields = (before: Glaze, input: NewGlaze, review: Pick<Glaze, "status" | "reviewReason">) => {
+  const runny = input.modifiers.includes("runny");
+  return {
+    title: input.title, kind: input.kind, layers: input.layers, clayBody: input.clayBody, cone: input.cone, atmosphere: input.atmosphere,
+    modifiers: input.modifiers as Modifier[], colors: input.colors as ColorName[], notes: input.notes,
+    palette: {
+      ...before.palette, base: input.baseColor, top: input.topColor, speckle: input.modifiers.includes("speckle"), crackle: input.modifiers.includes("crackle"),
+      drip: runny === before.modifiers.includes("runny") ? before.palette.drip : runny ? 50 : 30,
+    },
+    status: review.status, reviewReason: review.reviewReason, editedAt: new Date().toISOString(),
+  };
+};
 
 /** In-memory store with the sample glazes, for trying the app without Supabase. Resets on restart. */
 class MemoryStore implements GlazeStore {
@@ -49,6 +67,17 @@ class MemoryStore implements GlazeStore {
     const g = fromInput(crypto.randomUUID(), input, author, photoUrl, status, reviewReason);
     this.glazes.unshift(g);
     return g;
+  }
+  async update(before: Glaze, input: NewGlaze, review: Pick<Glaze, "status" | "reviewReason">) {
+    const g = this.glazes.find((x) => x.id === before.id && x.status === before.status);
+    if (!g) return null;
+    Object.assign(g, editedFields(before, input, review));
+    return this.withCounts(g);
+  }
+  async remove({ id }: Glaze) {
+    this.glazes = this.glazes.filter((g) => g.id !== id);
+    this.votes.delete(id);
+    this.reports.delete(id);
   }
   async setStatus(id: string, status: GlazeStatus) {
     const g = this.glazes.find((x) => x.id === id);
@@ -81,20 +110,27 @@ class MemoryStore implements GlazeStore {
 type Row = {
   id: string; title: string; author: string; author_id: string | null; status: GlazeStatus; review_reason: string | null; kind: Glaze["kind"];
   layers: Glaze["layers"]; clay_body: string; cone: Glaze["cone"]; atmosphere: Glaze["atmosphere"]; modifiers: Modifier[]; colors: ColorName[];
-  notes: string; photo_url: string | null; palette: Glaze["palette"]; seed_votes: number; created_at: string;
+  notes: string; photo_url: string | null; palette: Glaze["palette"]; seed_votes: number; created_at: string; edited_at?: string | null;
   votes?: { count: number }[]; reports?: { count: number }[];
 };
 const fromRow = (r: Row): Glaze => ({
   id: r.id, title: r.title, author: r.author, authorId: r.author_id, status: r.status, reviewReason: r.review_reason, kind: r.kind,
   layers: r.layers, clayBody: r.clay_body, cone: r.cone, atmosphere: r.atmosphere, modifiers: r.modifiers, colors: r.colors,
   notes: r.notes, photoUrl: r.photo_url, palette: r.palette, votes: r.seed_votes + (r.votes?.[0]?.count ?? 0),
-  reports: r.reports?.[0]?.count ?? 0, createdAt: r.created_at,
+  reports: r.reports?.[0]?.count ?? 0, createdAt: r.created_at, editedAt: r.edited_at ?? null,
 });
 export const toRow = (g: Glaze) => ({
   id: g.id, title: g.title, author: g.author, author_id: g.authorId, status: g.status, review_reason: g.reviewReason, kind: g.kind,
   layers: g.layers, clay_body: g.clayBody, cone: g.cone, atmosphere: g.atmosphere, modifiers: g.modifiers, colors: g.colors,
   notes: g.notes, photo_url: g.photoUrl, palette: g.palette, seed_votes: g.votes, created_at: g.createdAt,
 });
+
+const BUCKET = "glaze-photos";
+/** The photo's path in our bucket, or null for photos hosted elsewhere (such as public/glazes). */
+export function bucketPath(photoUrl: string | null, supabaseBase: string): string | null {
+  const prefix = `${supabaseBase.replace(/\/$/, "")}/storage/v1/object/public/${BUCKET}/`;
+  return photoUrl?.startsWith(prefix) ? decodeURIComponent(photoUrl.slice(prefix.length)) : null;
+}
 
 /** Supabase (Postgres + Storage). Server-only: uses the service role key. */
 class SupabaseStore implements GlazeStore {
@@ -125,13 +161,31 @@ class SupabaseStore implements GlazeStore {
   async create(input: NewGlaze, photo: File, author: Author, status: GlazeStatus, reviewReason: string | null) {
     const id = crypto.randomUUID();
     const path = `${author.id}/${id}.${photo.type.split("/")[1] ?? "jpg"}`;
-    const up = await this.db.storage.from("glaze-photos").upload(path, photo, { contentType: photo.type });
+    const up = await this.db.storage.from(BUCKET).upload(path, photo, { contentType: photo.type });
     if (up.error) throw up.error;
-    const photoUrl = this.db.storage.from("glaze-photos").getPublicUrl(path).data.publicUrl;
+    const photoUrl = this.db.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
     const g = fromInput(id, input, author, photoUrl, status, reviewReason);
     const { error } = await this.db.from("glazes").insert(toRow(g));
     if (error) throw error;
     return g;
+  }
+  async update(before: Glaze, input: NewGlaze, review: Pick<Glaze, "status" | "reviewReason">) {
+    const e = editedFields(before, input, review);
+    const { data, error } = await this.db.from("glazes").update({
+      title: e.title, kind: e.kind, layers: e.layers, clay_body: e.clayBody, cone: e.cone, atmosphere: e.atmosphere, modifiers: e.modifiers,
+      colors: e.colors, notes: e.notes, palette: e.palette, status: e.status, review_reason: e.reviewReason, edited_at: e.editedAt,
+    }).eq("id", before.id).eq("status", before.status).select("id");
+    if (error) throw error;
+    return data.length ? { ...before, ...e } : null;
+  }
+  async remove(glaze: Glaze) {
+    // Votes and reports go with the row (on delete cascade).
+    const { error } = await this.db.from("glazes").delete().eq("id", glaze.id);
+    if (error) throw error;
+    const path = bucketPath(glaze.photoUrl, supabaseUrl());
+    if (!path) return;
+    const del = await this.db.storage.from(BUCKET).remove([path]);
+    if (del.error) console.error(`Post ${glaze.id} was deleted but its photo ${path} was not:`, del.error.message);
   }
   async setStatus(id: string, status: GlazeStatus) {
     const patch = status === "published" ? { status, review_reason: null } : { status };

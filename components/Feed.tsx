@@ -9,6 +9,7 @@ import { timeAgo } from "../lib/format";
 import { feedStateToSearch, type FeedState } from "../lib/urlState";
 import { Chat, type FeedUpdate } from "./Chat";
 import { GlazeDetail } from "./GlazeDetail";
+import { PostActions } from "./PostActions";
 import { GlazePicture } from "./Pot";
 import { ShareForm } from "./ShareForm";
 
@@ -210,6 +211,7 @@ export function Feed({ initialGlazes, initialVoted, initialReported, initialStat
             {chatEnabled && <button className="btn pri" type="button" onClick={() => { setOpenId(null); setChatOpen(true); setChatSeed({ text: `I like "${open.title}" [[${open.id}]]. What else could I try that's similar, or how could I vary it?`, n: Date.now() }); }}>Ask Claude about this</button>}
             <button className="btn" type="button" onClick={() => { setOpenId(null); setQuery(""); setFilters({ cone: [open.cone], color: open.colors.slice(0, 2) }); }}>Show similar</button>
             <Link className="btn" href={`/glaze/${encodeURIComponent(open.id)}`}>Open page</Link>
+            <PostActions key={open.id} glaze={open} user={user} onDeleted={() => { setGlazes((gs) => gs.filter((g) => g.id !== open.id)); setOpenId(null); setNotice("Your post was deleted."); }} />
             <ReportButton glaze={open} user={user} reported={reported.has(open.id)} onReported={(hidden) => {
               setReported((s) => new Set(s).add(open.id));
               if (hidden) { setGlazes((gs) => gs.filter((g) => g.id !== open.id)); setOpenId(null); setNotice("Thanks. That post has been hidden until an admin checks it."); }
