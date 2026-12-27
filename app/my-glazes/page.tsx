@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { GlazePicture } from "../../components/Pot";
 import { currentUser } from "../../lib/auth";
+import { canEdit } from "../../lib/moderation";
 import { timeAgo } from "../../lib/format";
 import { getStore } from "../../lib/store";
 import type { GlazeStatus } from "../../lib/types";
@@ -24,15 +25,17 @@ export default async function MyGlazes() {
       {glazes.length === 0 ? <div className="empty">You haven&apos;t shared any glazes yet. Your uploads will show up here.</div> : (
         <div className="grid">
           {glazes.map((g) => (
-            <Link key={g.id} className="card" href={`/glaze/${encodeURIComponent(g.id)}`}>
+            <div key={g.id} className="card">
+              <Link className="cardlink" href={`/glaze/${encodeURIComponent(g.id)}`}>
               <span className="pic"><GlazePicture glaze={g} /></span>
               <div className="cb">
                 <h3>{g.title}</h3>
                 <div className="layers">{g.layers.map((l) => l.name).join(" → ")}</div>
                 <div className="meta"><span className={`tag${g.status === "published" ? "" : " c"}`}>{STATUS[g.status]}</span></div>
               </div>
-              <div className="foot"><span>{timeAgo(g.createdAt)}</span><span>▲ {g.votes}</span></div>
-            </Link>
+              </Link>
+              <div className="foot"><span>{timeAgo(g.createdAt)} · ▲ {g.votes}</span>{canEdit(user, g) && <Link className="link" href={`/glaze/${encodeURIComponent(g.id)}/edit`} aria-label={`Edit ${g.title}`}>Edit</Link>}</div>
+            </div>
           ))}
         </div>
       )}

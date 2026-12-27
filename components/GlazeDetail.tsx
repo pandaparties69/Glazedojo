@@ -9,7 +9,7 @@ export function GlazeDetail({ glaze, actions }: { glaze: Glaze; actions?: React.
       {glaze.photoUrl ? <PhotoZoom src={glaze.photoUrl} title={glaze.title} /> : <span className="pic"><Pot glaze={glaze} /></span>}
       <div className="db">
         <h2>{glaze.title}</h2>
-        <div className="layers">Shared by {glaze.author} · {timeAgo(glaze.createdAt)} · ▲ {glaze.votes} · {glaze.kind}</div>
+        <div className="layers">Shared by {glaze.author} · {timeAgo(glaze.createdAt)}{glaze.editedAt && <span title={`Edited ${timeAgo(glaze.editedAt)}`}> · edited</span>} · ▲ {glaze.votes} · {glaze.kind}</div>
         <div>
           <strong>Layers, bottom coat first</strong>
           <ol>{glaze.layers.map((l, i) => <li key={i}>{l.brand} {l.name}, {l.coats} coat{l.coats === 1 ? "" : "s"}</li>)}</ol>

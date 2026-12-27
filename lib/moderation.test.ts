@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { reviewReasons, statusAfterReport } from "./moderation";
+import { canDelete, canEdit, reviewAfterEdit, reviewReasons, statusAfterReport } from "./moderation";
+import { seedGlazes } from "./seed";
 
 const listed = { layers: [{ brand: "AMACO", name: "PC-20 Blue Rutile", coats: 2 }], clayBody: "B-Mix 5" };
 
@@ -25,5 +26,40 @@ describe("reports", () => {
   });
   it("leaves posts already in review alone", () => {
     expect(statusAfterReport("pending", 5, 3)).toBe("pending");
+  });
+});
+
+describe("editing", () => {
+  const post = { ...seedGlazes()[0], ...listed, authorId: "me", status: "published" as const, reviewReason: null };
+  const offList = { ...listed, layers: [...listed.layers, { brand: "Spectrum", name: "Mystery Blue", coats: 1 }] };
+  const member = { isAdmin: false, approvedPosts: 5 };
+
+  it("keeps a published post up when the edit stays on the lists, even for new members", () => {
+    expect(reviewAfterEdit(post, { ...listed, clayBody: "Porcelain" }, { isAdmin: false, approvedPosts: 1 }).status).toBe("published");
+  });
+  it("sends a published post back when an edit adds an off-list glaze or clay", () => {
+    expect(reviewAfterEdit(post, offList, member)).toEqual({ status: "pending", reviewReason: "Edited after it was published. Glaze not on the list: Spectrum Mystery Blue" });
+    expect(reviewAfterEdit(post, { ...listed, clayBody: "Backyard clay" }, member).status).toBe("pending");
+  });
+  it("doesn't review off-list glazes again once they were approved", () => {
+    expect(reviewAfterEdit({ ...post, ...offList }, { ...offList, layers: offList.layers.map((l) => ({ ...l, coats: 3 })) }, member).status).toBe("published");
+  });
+  it("lets admins add off-list glazes directly", () => {
+    expect(reviewAfterEdit(post, offList, { ...member, isAdmin: true }).status).toBe("published");
+  });
+  it("never publishes a post that is waiting, hidden or turned down", () => {
+    for (const status of ["pending", "hidden", "rejected"] as const) {
+      for (const isAdmin of [true, false]) expect(reviewAfterEdit({ ...post, status }, listed, { ...member, isAdmin }).status).toBe(status);
+    }
+  });
+  it("limits editing and deleting to the author and admins", () => {
+    expect(canEdit({ id: "me", isAdmin: false }, post)).toBe(true);
+    expect(canEdit({ id: "me", isAdmin: false }, { ...post, status: "rejected" })).toBe(false);
+    expect(canDelete({ id: "me", isAdmin: false }, { ...post, status: "rejected" })).toBe(true);
+    for (const can of [canEdit, canDelete]) {
+      expect(can({ id: "other", isAdmin: false }, post)).toBe(false);
+      expect(can({ id: "other", isAdmin: true }, post)).toBe(true);
+      expect(can(null, { ...post, authorId: null })).toBe(false);
+    }
   });
 });

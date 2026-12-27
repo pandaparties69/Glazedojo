@@ -50,6 +50,7 @@ export type Glaze = {
   palette: Palette;
   votes: number;
   createdAt: string; // ISO timestamp
+  editedAt: string | null;
 };
 
 export type SortMode = "popular" | "rising" | "new";

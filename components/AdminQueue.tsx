@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useState } from "react";
 import type { Glaze } from "../lib/types";
 import { GlazeDetail } from "./GlazeDetail";
@@ -25,6 +26,7 @@ export function AdminQueue({ initial }: { initial: Glaze[] }) {
             <div className="row">
               <button className="btn pri" type="button" onClick={() => act(g.id, "approve")}>{g.status === "hidden" ? "Restore to feed" : "Approve"}</button>
               <button className="btn" type="button" onClick={() => act(g.id, "reject")}>{g.status === "hidden" ? "Remove" : "Reject"}</button>
+              <Link className="btn" href={`/glaze/${encodeURIComponent(g.id)}/edit`}>Edit</Link>
             </div>
           } />
         </section>
