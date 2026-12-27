@@ -191,7 +191,7 @@ export function Feed({ initialGlazes, initialVoted, initialReported, initialStat
                   <div className="cb">
                     <h3>{g.title}</h3>
                     <div className="layers">{g.layers.map((l) => l.name).join(" → ")}</div>
-                    <div className="meta"><span className="tag c">Cone {g.cone}</span><span className="tag">{g.clayBody}</span>{g.modifiers.slice(0, 2).map((m) => <span className="tag" key={m}>{m}</span>)}</div>
+                    <div className="meta"><span className="tag c">Cone {g.cone}</span><span className="tag">{g.clays.join(" + ")}</span>{g.modifiers.slice(0, 2).map((m) => <span className="tag" key={m}>{m}</span>)}</div>
                   </div>
                   <div className="foot">
                     <span>{g.author} · {timeAgo(g.createdAt, now)}</span>

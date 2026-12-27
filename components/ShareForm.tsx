@@ -3,9 +3,10 @@ import { GLAZE_LINES } from "../lib/catalog";
 import { useState } from "react";
 import { CLAY_BODIES, GLAZE_CATALOG, OTHER, RECIPE_BRAND, isListedClay } from "../lib/catalog";
 import { offListReasons } from "../lib/moderation";
-import { COLORS, COLOR_NAMES, CONES, MODIFIERS, MODIFIER_LABELS, type Glaze, type Layer } from "../lib/types";
+import { COLORS, COLOR_NAMES, CONES, MAX_CLAYS, MODIFIERS, MODIFIER_LABELS, type Glaze, type Layer } from "../lib/types";
 
 type LayerDraft = { brand: string; name: string; customBrand: string; customName: string; coats: number | "" };
+type ClayDraft = { pick: string; custom: string };
 const BRANDS = [...Object.keys(GLAZE_CATALOG), RECIPE_BRAND];
 const blank = (brand = ""): LayerDraft => ({ brand, name: "", customBrand: "", customName: "", coats: 2 });
 
@@ -15,6 +16,9 @@ function resolve(l: LayerDraft) {
   const free = l.brand === OTHER || l.brand === RECIPE_BRAND || l.name === OTHER;
   return { brand, name: free ? l.customName.trim() : l.name, coats: Number(l.coats) };
 }
+
+const resolveClay = (c: ClayDraft) => (c.pick === OTHER ? c.custom.trim() : c.pick);
+const toClayDraft = (c: string): ClayDraft => (isListedClay(c) ? { pick: c, custom: "" } : { pick: OTHER, custom: c });
 
 /** The reverse of resolve: fills the pickers from a saved layer, using "Other" for anything that isn't on the lists. */
 function toDraft({ brand, name, coats }: Layer): LayerDraft {
@@ -27,26 +31,28 @@ function toDraft({ brand, name, coats }: Layer): LayerDraft {
 /** Shares a new glaze or, when given `glaze`, edits that post. The photo can't be changed in an edit. */
 export function ShareForm({ glaze, skipsReview = false, onDone, onCancel }: { glaze?: Glaze; skipsReview?: boolean; onDone: (g: Glaze) => void; onCancel?: () => void }) {
   const [layers, setLayers] = useState<LayerDraft[]>(() => glaze?.layers.map(toDraft) ?? [{ ...blank("AMACO"), coats: 3 }]);
-  const [clay, setClay] = useState(!glaze ? "" : isListedClay(glaze.clayBody) ? glaze.clayBody : OTHER);
-  const [customClay, setCustomClay] = useState(clay === OTHER ? glaze!.clayBody : "");
-  const clayBody = clay === OTHER ? customClay.trim() : clay;
+  const [clays, setClays] = useState<ClayDraft[]>(() => glaze?.clays.map(toClayDraft) ?? [{ pick: "", custom: "" }]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const offList = !skipsReview && (glaze
-    ? glaze.status === "published" && offListReasons({ layers: layers.map(resolve).filter((l) => l.brand && l.name), clayBody: clayBody || glaze.clayBody }, glaze).length > 0
-    : layers.some((l) => l.brand === OTHER || l.name === OTHER) || clay === OTHER);
+    ? glaze.status === "published" && offListReasons({ layers: layers.map(resolve).filter((l) => l.brand && l.name), clays: clays.map(resolveClay).filter(Boolean) }, glaze).length > 0
+    : layers.some((l) => l.brand === OTHER || l.name === OTHER) || clays.some((c) => c.pick === OTHER));
   const setLayer = (i: number, patch: Partial<LayerDraft>) => setLayers((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)));
+
+  const setClay = (i: number, patch: Partial<ClayDraft>) => setClays((cs) => cs.map((c, j) => (j === i ? { ...c, ...patch } : c)));
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     const resolved = layers.map(resolve);
     if (resolved.some((l) => !l.brand || !l.name)) return setError("Pick a brand and glaze for every layer.");
+    const clayNames = clays.map(resolveClay);
+    if (new Set(clayNames).size < clayNames.length) return setError("The same clay is listed twice.");
     const colors = f.getAll("colors");
     if (!colors.length) return setError("Pick at least one color.");
     const data = {
       title: f.get("title"), kind: f.get("kind"), layers: resolved,
-      clayBody, cone: f.get("cone"), atmosphere: f.get("atmosphere"), modifiers: f.getAll("modifiers"), colors, notes: f.get("notes"),
+      clays: clayNames, cone: f.get("cone"), atmosphere: f.get("atmosphere"), modifiers: f.getAll("modifiers"), colors, notes: f.get("notes"),
       baseColor: f.get("baseColor"), topColor: f.get("topColor"),
     };
     const failed = glaze ? "Could not save your changes." : "Could not post the glaze.";
@@ -116,15 +122,26 @@ export function ShareForm({ glaze, skipsReview = false, onDone, onCancel }: { gl
         </div>
         {layers.length < 6 && <button className="link" type="button" onClick={() => setLayers((ls) => [...ls, blank()])}>+ Add layer</button>}
       </fieldset>
+      <fieldset>
+        <legend>Clay body</legend>
+        <div style={{ display: "grid", gap: 10 }}>
+          {clays.map((c, i) => (
+            <div key={i} style={{ display: "grid", gap: 6 }}>
+              <div className="crow">
+                <select aria-label={`Clay ${i + 1}`} required value={c.pick} onChange={(e) => setClay(i, { pick: e.target.value })}>
+                  <option value="" disabled>Pick a clay</option>
+                  {CLAY_BODIES.map((name) => <option key={name} disabled={clays.some((o, j) => j !== i && o.pick === name)}>{name}</option>)}
+                  <option value={OTHER}>Other clay…</option>
+                </select>
+                {clays.length > 1 && <button type="button" aria-label={`Remove clay ${i + 1}`} onClick={() => setClays((cs) => cs.filter((_, j) => j !== i))}>×</button>}
+              </div>
+              {c.pick === OTHER && <input aria-label={`Clay ${i + 1} name`} value={c.custom} onChange={(e) => setClay(i, { custom: e.target.value })} required minLength={2} maxLength={60} placeholder="Clay name, e.g. Standard 266" />}
+            </div>
+          ))}
+        </div>
+        {clays.length < MAX_CLAYS && <button className="link" type="button" onClick={() => setClays((cs) => [...cs, { pick: "", custom: "" }])}>+ Mixed or layered with another clay</button>}
+      </fieldset>
       <div className="two">
-        <label>Clay body
-          <select required value={clay} onChange={(e) => setClay(e.target.value)}>
-            <option value="" disabled>Pick a clay</option>
-            {CLAY_BODIES.map((c) => <option key={c}>{c}</option>)}
-            <option value={OTHER}>Other clay…</option>
-          </select>
-        </label>
-        {clay === OTHER && <label>Clay name<input value={customClay} onChange={(e) => setCustomClay(e.target.value)} required minLength={2} maxLength={60} placeholder="e.g. Standard 266" /></label>}
         <label>Cone<select name="cone" defaultValue={glaze?.cone ?? "6"}>{CONES.map((c) => <option key={c}>{c}</option>)}</select></label>
         <label>Atmosphere<select name="atmosphere" defaultValue={glaze?.atmosphere}><option>Oxidation</option><option>Reduction</option></select></label>
       </div>

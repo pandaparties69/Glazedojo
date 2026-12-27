@@ -4,7 +4,7 @@ A place for potters to share glaze results and find their next combination.
 
 - **Feed** sorted by Popular, Rising (votes discounted by age, like Reddit) or New, with a photo or an illustrated test pot for each post.
 - **Filters and search** on clay body, glaze brand, specific glaze, color, cone, modifiers (crackle, flux, float, PC and more) and atmosphere. Each option shows how many glazes match, and the whole search lives in the URL so it can be shared.
-- **Share a glaze**: a photo is required, and brand, glaze and clay body are picked from lists, plus layers and coats, cone, colors, modifiers and notes. A post can be a finished piece or a test tile.
+- **Share a glaze**: a photo is required, and brand, glaze and clay body are picked from lists, plus layers and coats, cone, colors, modifiers and notes. Pieces that mix, marble or layer clays can list up to 4, and show up under each one in the filters. A post can be a finished piece or a test tile.
 - **Accounts** with Google or email-link sign-in through Supabase. Browsing and the chat are open to everyone; posting, voting and reporting need an account. Your name in the header opens `/my-glazes`, with everything you've shared and its review status.
 - **Edit and delete**: members can change everything on their own posts except the photo, and admins can do it on any post. Votes stay and the post is marked "edited". Adding an off-list glaze or clay sends a published post back to review.
 - **Keeping quality high**: a new member's first 2 posts wait in a review queue, as do glazes or clay that aren't on the lists. Members can report a post, and 3 reports hide it until an admin looks. Admins work through it all at `/admin`.

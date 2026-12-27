@@ -6,13 +6,13 @@ export const REVIEW_FIRST_POSTS = Number(process.env.REVIEW_FIRST_POSTS ?? 2);
 /** Reports from this many different members hide a post until an admin looks at it. */
 export const REPORTS_TO_HIDE = Number(process.env.REPORTS_TO_HIDE ?? 3);
 
-export function reviewReasons(input: { layers: Layer[]; clayBody: string; approvedPosts: number }, firstPosts = REVIEW_FIRST_POSTS): string[] {
+export function reviewReasons(input: { layers: Layer[]; clays: string[]; approvedPosts: number }, firstPosts = REVIEW_FIRST_POSTS): string[] {
   const reasons: string[] = [];
   if (input.approvedPosts < firstPosts) reasons.push(`New member (${input.approvedPosts} of ${firstPosts} posts approved)`);
   return [...reasons, ...offListReasons(input)];
 }
 
-type Materials = Pick<Glaze, "layers" | "clayBody">;
+type Materials = Pick<Glaze, "layers" | "clays">;
 
 /** Glazes and clay that aren't on the lists. With `before`, only the ones an edit adds, since the rest were already approved. */
 export function offListReasons(after: Materials, before?: Materials): string[] {
@@ -20,7 +20,8 @@ export function offListReasons(after: Materials, before?: Materials): string[] {
   const reasons: string[] = [];
   const glazes = after.layers.filter((l) => !isListedGlaze(l.brand, l.name) && !had(l));
   if (glazes.length) reasons.push(`Glaze not on the list: ${glazes.map((l) => `${l.brand} ${l.name}`).join(", ")}`);
-  if (!isListedClay(after.clayBody) && after.clayBody !== before?.clayBody) reasons.push(`Clay body not on the list: ${after.clayBody}`);
+  const clays = after.clays.filter((c) => !isListedClay(c) && !before?.clays.includes(c));
+  if (clays.length) reasons.push(`Clay body not on the list: ${clays.join(", ")}`);
   return reasons;
 }
 

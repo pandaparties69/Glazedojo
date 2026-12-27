@@ -31,7 +31,7 @@ export interface GlazeStore {
 
 const fromInput = (id: string, input: NewGlaze, author: Author, photoUrl: string, status: GlazeStatus, reviewReason: string | null): Glaze => ({
   id, title: input.title, author: author.name, authorId: author.id, status, reviewReason, reports: 0, kind: input.kind,
-  layers: input.layers, clayBody: input.clayBody, cone: input.cone, atmosphere: input.atmosphere,
+  layers: input.layers, clays: input.clays, cone: input.cone, atmosphere: input.atmosphere,
   modifiers: input.modifiers as Modifier[], colors: input.colors as ColorName[], notes: input.notes, photoUrl,
   palette: { base: input.baseColor, top: input.topColor, clay: "#e7dccb", speckle: input.modifiers.includes("speckle"), crackle: input.modifiers.includes("crackle"), drip: input.modifiers.includes("runny") ? 50 : 30 },
   votes: 0, createdAt: new Date().toISOString(), editedAt: null,
@@ -41,7 +41,7 @@ const fromInput = (id: string, input: NewGlaze, author: Author, photoUrl: string
 const editedFields = (before: Glaze, input: NewGlaze, review: Pick<Glaze, "status" | "reviewReason">) => {
   const runny = input.modifiers.includes("runny");
   return {
-    title: input.title, kind: input.kind, layers: input.layers, clayBody: input.clayBody, cone: input.cone, atmosphere: input.atmosphere,
+    title: input.title, kind: input.kind, layers: input.layers, clays: input.clays, cone: input.cone, atmosphere: input.atmosphere,
     modifiers: input.modifiers as Modifier[], colors: input.colors as ColorName[], notes: input.notes,
     palette: {
       ...before.palette, base: input.baseColor, top: input.topColor, speckle: input.modifiers.includes("speckle"), crackle: input.modifiers.includes("crackle"),
@@ -109,19 +109,21 @@ class MemoryStore implements GlazeStore {
 
 type Row = {
   id: string; title: string; author: string; author_id: string | null; status: GlazeStatus; review_reason: string | null; kind: Glaze["kind"];
-  layers: Glaze["layers"]; clay_body: string; cone: Glaze["cone"]; atmosphere: Glaze["atmosphere"]; modifiers: Modifier[]; colors: ColorName[];
+  layers: Glaze["layers"]; clay_body: string; extra_clays?: string[] | null; cone: Glaze["cone"]; atmosphere: Glaze["atmosphere"]; modifiers: Modifier[]; colors: ColorName[];
   notes: string; photo_url: string | null; palette: Glaze["palette"]; seed_votes: number; created_at: string; edited_at?: string | null;
   votes?: { count: number }[]; reports?: { count: number }[];
 };
-const fromRow = (r: Row): Glaze => ({
+export const fromRow = (r: Row): Glaze => ({
   id: r.id, title: r.title, author: r.author, authorId: r.author_id, status: r.status, reviewReason: r.review_reason, kind: r.kind,
-  layers: r.layers, clayBody: r.clay_body, cone: r.cone, atmosphere: r.atmosphere, modifiers: r.modifiers, colors: r.colors,
+  layers: r.layers, clays: [r.clay_body, ...(r.extra_clays ?? [])], cone: r.cone, atmosphere: r.atmosphere, modifiers: r.modifiers, colors: r.colors,
   notes: r.notes, photoUrl: r.photo_url, palette: r.palette, votes: r.seed_votes + (r.votes?.[0]?.count ?? 0),
   reports: r.reports?.[0]?.count ?? 0, createdAt: r.created_at, editedAt: r.edited_at ?? null,
 });
+/** The first clay keeps its own column; any others mixed with it go in extra_clays. */
+const clayColumns = ([first, ...rest]: string[]) => ({ clay_body: first, extra_clays: rest });
 export const toRow = (g: Glaze) => ({
   id: g.id, title: g.title, author: g.author, author_id: g.authorId, status: g.status, review_reason: g.reviewReason, kind: g.kind,
-  layers: g.layers, clay_body: g.clayBody, cone: g.cone, atmosphere: g.atmosphere, modifiers: g.modifiers, colors: g.colors,
+  layers: g.layers, ...clayColumns(g.clays), cone: g.cone, atmosphere: g.atmosphere, modifiers: g.modifiers, colors: g.colors,
   notes: g.notes, photo_url: g.photoUrl, palette: g.palette, seed_votes: g.votes, created_at: g.createdAt,
 });
 
@@ -172,7 +174,7 @@ class SupabaseStore implements GlazeStore {
   async update(before: Glaze, input: NewGlaze, review: Pick<Glaze, "status" | "reviewReason">) {
     const e = editedFields(before, input, review);
     const { data, error } = await this.db.from("glazes").update({
-      title: e.title, kind: e.kind, layers: e.layers, clay_body: e.clayBody, cone: e.cone, atmosphere: e.atmosphere, modifiers: e.modifiers,
+      title: e.title, kind: e.kind, layers: e.layers, ...clayColumns(e.clays), cone: e.cone, atmosphere: e.atmosphere, modifiers: e.modifiers,
       colors: e.colors, notes: e.notes, palette: e.palette, status: e.status, review_reason: e.reviewReason, edited_at: e.editedAt,
     }).eq("id", before.id).eq("status", before.status).select("id");
     if (error) throw error;

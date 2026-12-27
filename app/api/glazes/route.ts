@@ -30,7 +30,7 @@ export async function POST(req: Request) {
   if (!type) return NextResponse.json({ error: "Photos must be JPEG, PNG or WebP." }, { status: 400 });
 
   const store = getStore();
-  const reasons = reviewReasons({ layers: parsed.data.layers, clayBody: parsed.data.clayBody, approvedPosts: await store.approvedCount(user.id) });
+  const reasons = reviewReasons({ layers: parsed.data.layers, clays: parsed.data.clays, approvedPosts: await store.approvedCount(user.id) });
   // Admins skip review for their own posts.
   const status = reasons.length && !user.isAdmin ? "pending" : "published";
   const file = new File([await photo.arrayBuffer()], photo.name || "photo", { type });

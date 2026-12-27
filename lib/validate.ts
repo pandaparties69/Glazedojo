@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ATMOSPHERES, COLOR_NAMES, CONES, MODIFIERS } from "./types";
+import { ATMOSPHERES, COLOR_NAMES, CONES, MAX_CLAYS, MODIFIERS } from "./types";
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 
@@ -15,7 +15,8 @@ export const NewGlazeSchema = z.object({
     name: z.string().trim().min(2).max(60),
     coats: z.coerce.number().int().min(1).max(6),
   })).min(1, "Add at least one glaze layer.").max(6),
-  clayBody: z.string().trim().min(2).max(60),
+  clays: z.array(z.string().trim().min(2).max(60)).min(1, "Pick a clay body.").max(MAX_CLAYS)
+    .refine((cs) => new Set(cs).size === cs.length, "Each clay only needs to be listed once."),
   cone: z.enum(CONES),
   atmosphere: z.enum(ATMOSPHERES),
   modifiers: z.array(z.enum(MODIFIERS)).max(MODIFIERS.length).default([]),
