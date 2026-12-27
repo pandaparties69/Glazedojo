@@ -19,7 +19,7 @@ function Modal({ open, onClose, children }: { open: boolean; onClose: () => void
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { const d = ref.current; if (!d) return; if (open && !d.open) d.showModal(); if (!open && d.open) d.close(); }, [open]);
   return (
-    <dialog ref={ref} onClose={onClose} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <dialog ref={ref} onClose={(e) => { if (e.target === e.currentTarget) onClose(); }} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <button className="x" type="button" onClick={onClose} aria-label="Close">×</button>
       {open && children}
     </dialog>
