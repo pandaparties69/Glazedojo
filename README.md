@@ -45,7 +45,7 @@ Both have free tiers that cover a small community.
 | Sorting, filtering, facet counts (unit tested) | `lib/ranking.ts` |
 | Data store: Supabase or in-memory sample | `lib/store.ts` |
 | Claude chat (Messages API tool runner, `claude-opus-5-5`) | `lib/chat.ts`, `app/api/chat/route.ts` |
-| Upload validation, photo checks | `lib/validate.ts`, `lib/photo.ts`, `app/api/glazes/route.ts` |
+| Upload validation, photo checks, shrinking large photos | `lib/validate.ts`, `lib/photo.ts`, `lib/shrinkPhoto.ts`, `app/api/glazes/route.ts` |
 | Brand, glaze and clay lists | `lib/catalog.ts` |
 | Review and report rules (unit tested) | `lib/moderation.ts` |
 | Sign-in | `lib/auth.ts`, `app/login`, `app/auth/callback`, `middleware.ts` |

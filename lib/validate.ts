@@ -28,7 +28,8 @@ export const NewGlazeSchema = z.object({
 export type NewGlaze = z.infer<typeof NewGlazeSchema>;
 
 export const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
-export const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+/** Vercel rejects requests over 4.5 MB before they reach the app, so this leaves room for the other fields. The form shrinks larger photos to fit. */
+export const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
 export const MIN_PHOTO_BYTES = 20 * 1024; // a real photo of a pot is never this small
 
 export const REPORT_REASONS = ["Not pottery or not a glaze result", "Spam or advertising", "Wrong or misleading details", "Offensive", "Duplicate post"] as const;

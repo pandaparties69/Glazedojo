@@ -24,7 +24,7 @@ export async function POST(req: Request) {
 
   const photo = form.get("photo");
   if (!(photo instanceof File) || photo.size === 0) return NextResponse.json({ error: "Add a photo of the fired glaze." }, { status: 400 });
-  if (photo.size > MAX_PHOTO_BYTES) return NextResponse.json({ error: "Photos must be under 5 MB." }, { status: 400 });
+  if (photo.size > MAX_PHOTO_BYTES) return NextResponse.json({ error: "Photos must be under 4 MB." }, { status: 400 });
   if (photo.size < MIN_PHOTO_BYTES) return NextResponse.json({ error: "That photo is too small to show the glaze. Use a clear, close photo." }, { status: 400 });
   const type = sniffImageType(new Uint8Array(await photo.slice(0, 16).arrayBuffer()));
   if (!type) return NextResponse.json({ error: "Photos must be JPEG, PNG or WebP." }, { status: 400 });
