@@ -3,6 +3,7 @@ import { GLAZE_LINES } from "../lib/catalog";
 import { useState } from "react";
 import { CLAY_BODIES, GLAZE_CATALOG, OTHER, RECIPE_BRAND, isListedClay } from "../lib/catalog";
 import { offListReasons } from "../lib/moderation";
+import { shrinkPhoto } from "../lib/shrinkPhoto";
 import { COLORS, COLOR_NAMES, CONES, MAX_CLAYS, MODIFIERS, MODIFIER_LABELS, type Glaze, type Layer } from "../lib/types";
 
 type LayerDraft = { brand: string; name: string; customBrand: string; customName: string; coats: number | "" };
@@ -64,10 +65,11 @@ export function ShareForm({ glaze, skipsReview = false, onDone, onCancel }: { gl
       } else {
         const body = new FormData();
         body.set("data", JSON.stringify(data));
-        body.set("photo", f.get("photo") as File);
+        body.set("photo", await shrinkPhoto(f.get("photo") as File));
         res = await fetch("/api/glazes", { method: "POST", body });
       }
       const json = await res.json().catch(() => ({}));
+      if (res.status === 413) throw new Error("That photo is too large to upload. Try a smaller one.");
       if (!res.ok || !json.glaze) throw new Error(json.error ?? failed);
       onDone(json.glaze);
     } catch (err) { setError(err instanceof Error ? err.message : failed); }
